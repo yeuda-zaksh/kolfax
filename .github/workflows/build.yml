@@ -37,3 +37,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() && matrix.t == 'shot' }}
         with: { name: shots, path: tests/*.png, retention-days: 7 }
+  publish:
+    needs: [build, test]
+    if: ${{ always() && needs.build.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out }
+      - run: |
+          cd out && mv KolFax/Setup.exe KolFax-Setup.exe && mv KolFax/Portable.exe KolFax-Portable.exe && (cd shots && zip -q ../shots.zip *.png)
+          sha256sum *.exe | tee SHA256.txt
+          gh release create "build-${{ github.run_number }}" KolFax-Setup.exe KolFax-Portable.exe shots.zip SHA256.txt --target "${{ github.sha }}" --title "Kol-Fax build ${{ github.run_number }}" --notes "Tests: ${{ needs.test.result }}"

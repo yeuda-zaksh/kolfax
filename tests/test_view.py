@@ -37,7 +37,7 @@ def inside(w):
 
 def fits(): rest(.25); inside(app); app.update()
 def shown(): return {n for n, p in app._pages.items() if p.winfo_ismapped()}
-ALL = {"calls", "dial", "phone", "people"}
+ALL = {"calls", "dial", "phone", "people", "fax"}
 make(); app.deiconify(); k = app._get_window_scaling(); small = app.winfo_width(), app.winfo_height(); assert not app._settings["big"] and shown() == {"dial"} and not app._btn_options.winfo_ismapped()
 app._open_tab("options"); rest(); app._options_win.view.set("מסך אחד גדול"); app._choose_view("מסך אחד גדול"); fits(); W, HH, *_ = app._sizes()
 assert app._load_settings()["big"] and shown() == {"options", "dial", "phone", "people"} and app._options_win.winfo_exists() and not app._bar.winfo_ismapped(), shown()

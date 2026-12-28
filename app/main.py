@@ -3066,7 +3066,7 @@ class BTPhoneApp(ctk.CTk):
                 and (self._ringer.ring != self._book.wanted(k["number"], "ring")
                      or self._settings["announce"] != "off" and self._ringer.text != self._announcement()):
             self._ring_now()        # השם התברר באמצע הצלצול
-        self._fax.call(k["id"], status, c.get("audio", ""))
+        self._fax.call(k["id"] or "?", status, c.get("audio", ""))
         self._show_popup()
         if status == "Talking" and k.pop("music", None):
             self._parked("music")
