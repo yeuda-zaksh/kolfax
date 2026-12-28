@@ -20,7 +20,7 @@ static class Fax
     static StreamWriter Out;
     static readonly Link link = new Link { UnpackAside = true };
     static Sound sound;
-    static bool rehearsal, listening; static string folder, speakersId = ""; static int way, misses;
+    static bool rehearsal; static volatile bool listening; static string folder, speakersId = ""; static int way, misses;
     static DateTime notBefore, nextLook;
     static int busy;                                // 0 פנוי, 1 שליחה, 2 הקלטה, 3 בדיקה
     static volatile bool noPhone, playing, canceled; static double seconds; static DateTime began;
@@ -143,11 +143,15 @@ static class Fax
         var p = Sound.PhoneInCall(); if (p == null) noPhone = true; return p;
     }
 
+    // בלי מקלדת ועכבר המחשב נרדם באמצע מסמך, והבלוטוס מתנתק. כל עוד הקול של השיחה במחשב, נשארים ערים.
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
     static void Watch()
     {
+        bool awake = false;                         // הבקשה שייכת ל-thread הזה, ולכן רק הוא מבקש ומבטל
         while (true)
         {
             Thread.Sleep(200);
+            if (awake != listening) { awake = listening; if (SetThreadExecutionState(awake ? 0x80000003 : 0x80000000) == 0) Note("stay awake: refused"); }
             try { lock (State) Look(); } catch (Exception e) { Note("watch: " + e.Message); lock (State) notBefore = DateTime.Now.AddSeconds(2); }
         }
     }
