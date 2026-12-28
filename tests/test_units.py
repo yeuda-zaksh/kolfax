@@ -25,7 +25,7 @@ print("units OK")
 # התקנה והסרה בתיקיות זמניות ובמפתח רישום נפרד; בלי הפעלה אוטומטית ובלי נגיעה ברכיב הרשום
 import tempfile, sys, winreg, setup_bridge
 t = tempfile.mkdtemp(); os.environ.update(LOCALAPPDATA=t, KD_SHORTCUTS=os.path.join(t, "קיצורים")); os.mkdir(os.environ["KD_SHORTCUTS"])
-install.UNINSTALL = r"Software\KosherDialerTest"; started = []; install.autostart = started.append; setup_bridge.unregister = lambda: None; install.tray.tell_running = lambda *a: None
+install.UNINSTALL = r"Software\KolFaxTest"; started = []; install.autostart = started.append; setup_bridge.unregister = lambda: None; install.tray.tell_running = lambda *a: None
 old = os.path.join(t, "קיצורים", install.OLD_NAME + ".lnk"); open(old, "w").close(); new = os.path.join(t, "קיצורים", "דיבורית.lnk")
 assert install.install() == "" and os.path.exists(install.installed_exe()) and os.path.exists(new) and not os.path.exists(old) and started == [True]
 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, install.UNINSTALL) as k: assert winreg.QueryValueEx(k, "DisplayName")[0] == "דיבורית" and winreg.QueryValueEx(k, "Publisher")[0] == "נוצר על ידי \u200e@YAHBDK"

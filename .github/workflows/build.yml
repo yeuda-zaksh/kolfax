@@ -1,0 +1,39 @@
+name: build
+on: [push, workflow_dispatch]
+permissions: { contents: read }
+env: { PYTHONUTF8: "1", NOPAUSE: "1" }
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: cmd /c build.bat
+      - uses: actions/upload-artifact@v4
+        with: { name: KolFax, path: build/dist/*.exe, retention-days: 14 }
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { t: [test_fax, test_app, test_units, test_line, test_more, test_view, test_window, test_theme, test_groups, test_keys, test_suggest, test_web, test_update, "test_fixes 1/2", "test_fixes 2/2", test_obex, shot] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: |
+          pip install -r requirements.txt
+          app/bridge/build.ps1
+          app/fax/build.ps1
+      - name: run
+        shell: bash
+        run: |
+          set -- ${{ matrix.t }}
+          cd tests; code=0; timeout 600 python "$1.py" $2 || code=$?
+          for f in result*.txt; do [ -f "$f" ] && { echo "== $f"; tail -60 "$f"; }; done
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && matrix.t == 'shot' }}
+        with: { name: shots, path: tests/*.png, retention-days: 7 }

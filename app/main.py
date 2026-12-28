@@ -21,6 +21,7 @@ import customtkinter as ctk
 from PIL import Image
 
 import diag
+import fax_view
 import holdmusic
 import hotkey
 import install
@@ -66,8 +67,9 @@ DIAL_CHECK = 6000           # כמה לחכות לשיחה אחרי ש-Windows �
 NEWS_PATH = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "whatsnew.txt")
 WIDTH, HEIGHT = 400, 648    # גודל החלון
 BIG_WIDTH, BIG_HEIGHT = 1180, 780      # ובתצוגה של מסך אחד גדול
+FAX_HEIGHT = 300            # גובה לוח המסמכים בתצוגה הגדולה
 STRIP, TECH = 42, 150       # כמה גובה מוסיפים פס הודעה והלוח הטכני
-TABS = (("dial", "\uE75F", "חיוג"), ("calls", "\uE81C", "אחרונות"), ("people", "\uE77B", "אנשי קשר"),
+TABS = (("dial", "\uE75F", "חיוג"), ("fax", "\uE8A5", "מסמכים"), ("calls", "\uE81C", "אחרונות"), ("people", "\uE77B", "אנשי קשר"),
         ("phone", "\uE702", "טלפון"), ("options", "\uE713", "הגדרות"))
 LOST_WAIT = 12000           # כמה לחכות שהטלפון יחזור לבד לפני שמתחברים אליו מחדש
 
@@ -389,6 +391,7 @@ class BTPhoneApp(ctk.CTk):
         self._build_calls(self._pages["calls"])
         self._build_people(self._pages["people"])
         self._build_phone(self._pages["phone"])
+        self._fax = fax_view.FaxPage(self, self._pages["fax"])
 
         self._notice_job = None
         self._notice = ctk.CTkLabel(self, text="", font=FONT_LABEL, text_color=C_SUBTEXT, height=34, justify="right")
@@ -407,7 +410,7 @@ class BTPhoneApp(ctk.CTk):
             text_color=C_TEXT, border_width=1, border_color=C_BORDER)
         self._debug_box.pack(fill="both", expand=True, padx=8, pady=(2, 6))
         self._debug_box.tag_config("rtl", justify="right")
-        for name in ("calls", "options", "dial", "people"):         # שהתוכן לא יזיז את הטורים במסך הגדול
+        for name in ("calls", "options", "dial", "people", "fax"):         # שהתוכן לא יזיז את הטורים במסך הגדול
             self._pages[name].pack_propagate(False)
             self._pages[name].grid_propagate(False)
         self._arrange()
@@ -455,6 +458,7 @@ class BTPhoneApp(ctk.CTk):
             body.columnconfigure(i, weight=weight, minsize=round(least * k))
         body.rowconfigure(0, weight=0 if big else 1)
         body.rowconfigure(1, weight=1 if big else 0)
+        body.rowconfigure(2, weight=0, minsize=round(FAX_HEIGHT * k) if big else 0)
         for page in self._pages.values():
             page.grid_forget()
         if big:
@@ -527,10 +531,14 @@ class BTPhoneApp(ctk.CTk):
         if self._settings["big"]:       # הכול מוצג, וההגדרות נפתחות במקום השיחות האחרונות
             left, other = ("options", "calls") if name == "options" else ("calls", "options")
             self._pages[other].grid_forget()
-            self._pages[left].grid(row=0, column=0, rowspan=2, padx=(0, 4), sticky="nsew")
-            self._pages["dial"].grid(row=0, column=1, rowspan=2, padx=4, sticky="nsew")
+            if left == "calls":             # המסמכים מתחת לשיחות
+                self._pages["fax"].grid(row=2, column=0, padx=(0, 4), pady=(8, 0), sticky="nsew")
+            else:
+                self._pages["fax"].grid_forget()
+            self._pages[left].grid(row=0, column=0, rowspan=2 if left == "calls" else 3, padx=(0, 4), sticky="nsew")
+            self._pages["dial"].grid(row=0, column=1, rowspan=3, padx=4, sticky="nsew")
             self._pages["phone"].grid(row=0, column=2, padx=(4, 0), pady=(0, 4), sticky="nsew")
-            self._pages["people"].grid(row=1, column=2, padx=(4, 0), pady=(4, 0), sticky="nsew")
+            self._pages["people"].grid(row=1, column=2, rowspan=2, padx=(4, 0), pady=(4, 0), sticky="nsew")
             self._btn_options.configure(text="✕ סגור הגדרות" if name == "options" else "⚙ הגדרות")
             return
         for n, page in self._pages.items():
@@ -786,7 +794,7 @@ class BTPhoneApp(ctk.CTk):
         if err:
             log.error("the helper was not registered: %s", err)
             self._add_debug("✗ רכיב הקול לא נרשם ב-Windows")
-            self._alert(messagebox.showerror, "רכיב הקול לא נרשם", "דיבורית נפתחה, אבל Windows לא רשם את הרכיב שמעביר את הקול למחשב.\n\n"
+            self._alert(messagebox.showerror, "רכיב הקול לא נרשם", "קול-פקס נפתחה, אבל Windows לא רשם את הרכיב שמעביר את הקול למחשב.\n\n"
                         + setup_bridge.explain(err))
             return
         self._add_debug("✔ ההכנה הושלמה")
@@ -2383,10 +2391,13 @@ class BTPhoneApp(ctk.CTk):
         Button(col, text="שמור יומן לבדיקה", command=self._save_log, **kw).pack(fill="x", padx=12, pady=(6, 2))
 
         title("עדכונים", 14)
-        Button(col, text="בדוק אם יש עדכון", command=self._check_by_hand, **kw).pack(fill="x", padx=12, pady=(2, 2))
+        feed = updater.HAVE_FEED or not getattr(sys, "frozen", False)      # בקול-פקס עוד אין מאיפה לעדכן, ולכן הכפתורים מוסתרים
+        if feed:
+            Button(col, text="בדוק אם יש עדכון", command=self._check_by_hand, **kw).pack(fill="x", padx=12, pady=(2, 2))
         w.update_note = note(f"הגרסה שלך: {updater.short(setup_bridge.VERSION)}")
         Button(col, text="מה חדש בגרסה הזאת", command=self._show_news, **kw).pack(fill="x", padx=12, pady=(4, 2))
-        Button(col, text="חזרה לגרסה קודמת", command=self._open_versions, **kw).pack(fill="x", padx=12, pady=(4, 2))
+        if feed:
+            Button(col, text="חזרה לגרסה קודמת", command=self._open_versions, **kw).pack(fill="x", padx=12, pady=(4, 2))
         w.versions_note = note("")
 
     def _close_options(self):
@@ -2782,6 +2793,9 @@ class BTPhoneApp(ctk.CTk):
                  "dial": self._dial, "add": self._start_adding, "noadd": self._stop_adding, "back": self._key_back, "paste": self._paste_number, "copy": self._copy_number,
                  "answerkey": self._answer_by_key}[data]()
 
+        elif event == "fax":
+            self._fax.event(data)
+
         elif event == "record":
             self._record_event(*data)
 
@@ -2865,10 +2879,10 @@ class BTPhoneApp(ctk.CTk):
                 self._alert(messagebox.showwarning, "הקול לא עובר למחשב",
                             "הקול נתקע. נתק את השיחה, והתוכנה תתנתק מהטלפון. אחר כך אפשר לדבר בטלפון עצמו.\n\n"
                             "קודם כדאי לבדוק שהטלפון משמיע שיחה באוזניית בלוטוס. אם גם שם אין קול, התקלה בטלפון.\n\n"
-                            "אם באוזנייה יש קול:\n1. לסגור את דיבורית.\n"
+                            "אם באוזנייה יש קול:\n1. לסגור את קול-פקס.\n"
                             "2. לכבות את הטלפון.\n"
                             "3. להפעיל מחדש את המחשב (התחל ← הפעלה מחדש).\n"
-                            "4. להדליק את הטלפון, ורק אז לפתוח את דיבורית.")
+                            "4. להדליק את הטלפון, ורק אז לפתוח את קול-פקס.")
 
         elif event == "repairing":
             if self._call:
@@ -2969,6 +2983,7 @@ class BTPhoneApp(ctk.CTk):
         self._set_muted(c.get("muted") == "True")
 
     def _end_call(self):
+        self._fax.call(None)
         dialed, self._dialed = norm(self._dialed[0]), ("", 0.0)
         self._stop_ring()
         self._hold.stop()
@@ -3051,6 +3066,7 @@ class BTPhoneApp(ctk.CTk):
                 and (self._ringer.ring != self._book.wanted(k["number"], "ring")
                      or self._settings["announce"] != "off" and self._ringer.text != self._announcement()):
             self._ring_now()        # השם התברר באמצע הצלצול
+        self._fax.call(k["id"], status, c.get("audio", ""))
         self._show_popup()
         if status == "Talking" and k.pop("music", None):
             self._parked("music")
@@ -3181,6 +3197,7 @@ class BTPhoneApp(ctk.CTk):
         self._stop_ring()
         self._hold.stop(wait=True)      # קודם מחזירים את המיקרופון
         self._recorder.stop(wait=True)
+        self._fax.close()
         self._tray.close()
         web.close(self._web)
         self._popup.close()

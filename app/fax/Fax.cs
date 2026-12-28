@@ -1,0 +1,193 @@
+// Fax - שולח ומקבל מסמכים כצלילים בתוך שיחה פעילה. רץ לצד התוכנה הראשית, כמו HfpBridge.
+// פקודות בשורות ב-stdin: listen, deaf, send <נתיב>, letter <נתיב>, test, stop, quit. אירועי JSON ב-stdout.
+// listen מאזין רק לרמקול של המחשב. ערוץ הקול של הטלפון נפתח רק בזמן שליחה.
+// Fax.exe [--folder <תיקייה>] [--rehearsal]    rehearsal: חזרה בלי טלפון, ברמקול ובעוצמה נמוכה
+using System;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Threading;
+using KolFax;
+
+[assembly: AssemblyTitle("קול-פקס")]
+[assembly: AssemblyProduct("קול-פקס")]
+[assembly: AssemblyVersion("1.22.0.0")]
+
+static class Fax
+{
+    static readonly object OutLock = new object(), State = new object(), Gate = new object();
+    static StreamWriter Out;
+    static readonly Link link = new Link { UnpackAside = true };
+    static Sound sound;
+    static bool rehearsal, listening; static string folder, speakersId = ""; static int way, misses;
+    static DateTime notBefore, nextLook;
+    static int busy;                                // 0 פנוי, 1 שליחה, 2 הקלטה, 3 בדיקה
+    static volatile bool noPhone, playing, canceled; static double seconds; static DateTime began;
+
+    static string Esc(string s)
+    {
+        var b = new StringBuilder();
+        foreach (char c in s ?? "")
+            if (c == '"' || c == '\\') b.Append('\\').Append(c); else if (c < 32) b.AppendFormat("\\u{0:x4}", (int)c); else b.Append(c);
+        return b.ToString();
+    }
+    static void Emit(string ev, params object[] kv)
+    {
+        var b = new StringBuilder("{\"event\":\"" + ev + "\"");
+        for (int i = 0; i + 1 < kv.Length; i += 2) b.Append(",\"" + kv[i] + "\":\"" + Esc(Convert.ToString(kv[i + 1], CultureInfo.InvariantCulture)) + "\"");
+        lock (OutLock) try { Out.WriteLine(b.Append("}").ToString()); Out.Flush(); } catch (IOException) { }
+    }
+    static void Note(string s) { Emit("log", "text", s); }
+
+    static int Main(string[] args)
+    {
+        Out = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
+        var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+        rehearsal = Array.IndexOf(args, "--rehearsal") >= 0; int at = Array.IndexOf(args, "--folder");
+        folder = at >= 0 ? args[at + 1] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "קול-פקס", "מסמכים שהתקבלו");
+        if (rehearsal) link.LocalEcho = -100000;
+        link.Log += Note;
+        link.Progress += delegate(double f, bool sending) { Emit("progress", "part", f.ToString("0.000", CultureInfo.InvariantCulture), "dir", sending ? "out" : "in", "letter", link.Letters); };
+        link.SendFinished += delegate(bool ok, string why) { Finish(ok, why); };
+        link.FileReceived += Save;
+        link.ProbeHeard += delegate(int p, int n, int of) { Emit("probe", "speed", p, "heard", n, "of", of); };
+        Emit("hello", "folder", folder);
+        new Thread(Watch) { IsBackground = true }.Start();
+
+        string text;
+        while ((text = input.ReadLine()) != null && text != "quit")
+        {
+            int sp = text.IndexOf(' '); string cmd = sp < 0 ? text : text.Substring(0, sp), arg = sp < 0 ? "" : text.Substring(sp + 1);
+            try { Run(cmd, arg); } catch (Exception e) { Emit("error", "cmd", cmd, "message", e.Message); }
+        }
+        Deaf();
+        return 0;
+    }
+
+    static void Run(string cmd, string arg)
+    {
+        switch (cmd)
+        {
+            case "listen": lock (State) { listening = true; notBefore = nextLook = DateTime.MinValue; } break;
+            case "deaf": Deaf(); break;
+            case "send": Begin(1, arg); break;
+            case "letter": Begin(2, arg); break;
+            case "test": Begin(3, null); break;
+            case "stop": canceled = true; lock (Gate) link.Stop(); Finish(false, "stopped"); break;
+        }
+    }
+
+    // השיחה נגמרה. שום צליל לא נשאר בתור, כדי שלא יישמע בשיחה הבאה. מסמך שהתקבל בחלקו נשמר להמשך.
+    static void Deaf()
+    {
+        Finish(false, "nocall");
+        lock (State) { listening = false; Close(); lock (Gate) link.HangUp(); }
+    }
+
+    static void Begin(int kind, string path)
+    {
+        lock (State) if (!listening) { Emit("sent", "ok", false, "why", "nocall"); return; }
+        if (Interlocked.CompareExchange(ref busy, kind, 0) != 0) { Emit("sent", "ok", false, "why", "busy"); return; }
+        noPhone = playing = canceled = false;
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            try
+            {
+                byte[] packed = null; long size = 0;
+                if (kind != 3)
+                {
+                    size = new FileInfo(path).Length; if (size > 20 << 20) throw new ArgumentException("size");
+                    packed = Link.PackBest(Path.GetFileName(path), File.ReadAllBytes(path));
+                    if (packed.Length > Link.MaxBlob / 2) throw new ArgumentException("size");
+                }
+                lock (Gate)
+                {
+                    if (canceled || busy != kind) return;       // נעצר בזמן ההכנה
+                    if (kind == 1) { link.SendPacked(packed); seconds = packed.Length * 8 / 1100.0; }
+                    else if (kind == 2) seconds = link.QueueLetter(packed);
+                    else { link.ResetProbe(); seconds = link.SendProbe(null, 3000); }
+                    began = DateTime.Now; playing = true;
+                }
+                Emit("sending", "kind", kind == 1 ? "send" : kind == 2 ? "letter" : "test", "size", size, "packed", packed == null ? 0 : packed.Length, "seconds", (int)Math.Ceiling(seconds));
+            }
+            catch (ArgumentException) { Finish(false, "size"); }
+            catch (Exception e) { Note("prepare: " + e.Message); Finish(false, "read"); }
+        });
+    }
+
+    // נקרא גם מתוך האירועים של link, ולכן בלי לנעול כלום
+    static void Finish(bool ok, string why)
+    {
+        int kind = Interlocked.Exchange(ref busy, 0); if (kind == 0) return;
+        bool was = playing; playing = false;
+        Emit("sent", "ok", ok, "why", why, "kind", kind == 1 ? "send" : kind == 2 ? "letter" : "test", "seconds", was ? (int)(DateTime.Now - began).TotalSeconds : 0);
+    }
+
+    static void Close() { if (sound != null) { Note(string.Format("closed, in={0} out={1}", sound.FramesIn, sound.FramesOut)); sound.Dispose(); sound = null; } }
+    static void Abort(string why)
+    {
+        Finish(false, why); lock (Gate) link.HangUp();
+    }
+
+    static SoundDevice Phone()
+    {
+        var p = Sound.PhoneInCall(); if (p == null) noPhone = true; return p;
+    }
+
+    static void Watch()
+    {
+        while (true)
+        {
+            Thread.Sleep(200);
+            try { lock (State) Look(); } catch (Exception e) { Note("watch: " + e.Message); lock (State) notBefore = DateTime.Now.AddSeconds(2); }
+        }
+    }
+    static void Look()
+    {
+        if (!listening) return;
+        if (sound != null && sound.Failure != null)
+        {
+            bool sending = sound.Failure.StartsWith("play"); Note("sound failed: " + sound.Failure);
+            if (sending) { way = (way + 1) % Sound.WayCount; Abort("sound"); }
+            Close(); notBefore = DateTime.Now.AddSeconds(1);
+        }
+        if (noPhone) { noPhone = false; Abort("nosound"); }
+        int kind = busy;
+        if (playing && kind >= 2)
+        {
+            bool quiet; lock (Gate) quiet = link.Quiet;
+            double t = (DateTime.Now - began).TotalSeconds;
+            if (quiet) Finish(true, ""); else Emit("progress", "part", Math.Min(.99, t / seconds).ToString("0.000", CultureInfo.InvariantCulture), "dir", "out", "letter", true);
+        }
+        if (DateTime.Now < notBefore || DateTime.Now < nextLook) return;
+        nextLook = DateTime.Now.AddMilliseconds(700);
+
+        SoundDevice speakers = Sound.DefaultSpeakers();
+        if (sound != null && (speakers == null || speakers.Id != speakersId)) { Note("speakers changed"); Close(); }
+        if (sound == null && speakers != null)
+        {
+            speakersId = speakers.Id; Note("listening to " + speakers.Name);
+            sound = new Sound(delegate { return rehearsal ? speakers : Phone(); }, speakers, link, Gate, rehearsal ? 0.02f : 1f) { Way = way, Log = Note };
+            sound.Start(); Emit("listening");
+        }
+        // בזמן שליחה: האם הטלפון לקח בחזרה את הקול
+        SoundDevice phone = sound == null ? null : sound.Output;
+        misses = phone != null && phone.IsPhone && !Sound.InUse(phone) ? misses + 1 : 0;
+        if (misses >= 2) { misses = 0; Note("call sound gone while sending"); Abort("nosound"); Close(); }
+    }
+
+    static void Save(string name, byte[] data)
+    {
+        try
+        {
+            name = Path.GetFileName(name.Replace('/', '\\').Replace(':', '_'));
+            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            name = name.Trim(' ', '.'); if (name == "") name = "מסמך";
+            Directory.CreateDirectory(folder); string path = Path.Combine(folder, name);
+            for (int i = 2; File.Exists(path); i++) path = Path.Combine(folder, Path.GetFileNameWithoutExtension(name) + " (" + i + ")" + Path.GetExtension(name));
+            File.WriteAllBytes(path, data); Emit("received", "path", path, "size", data.Length);
+        }
+        catch (Exception e) { Emit("error", "cmd", "save", "message", e.Message); }
+    }
+}

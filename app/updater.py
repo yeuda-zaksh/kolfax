@@ -26,12 +26,13 @@ FILES = "https://gitlab.com/"       # מורידים רק מכאן
 VERSIONS = tuple(f.replace("latest.json", "versions.json") for f in FEEDS)      # כל הגרסאות, לחזרה לגרסה קודמת
 OLDEST = "1.18.1"                   # גרסאות ישנות מזו בודקות עדכון כל דקה, וגיטלאב חוסם אותן
 LIMIT = 200_000_000
+HAVE_FEED = False                   # הכתובות כאן הן של דיבורית המקורית. עדכון משם היה מחליף את קול-פקס
 _etags, _last = {}, None
 
 
 def enabled():
     """רק התוכנה הארוזה מעדכנת את עצמה, לא הרצה מקוד המקור."""
-    return bool(getattr(sys, "frozen", False))
+    return HAVE_FEED and bool(getattr(sys, "frozen", False))
 
 
 def number(text):

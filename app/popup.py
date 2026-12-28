@@ -35,7 +35,7 @@ KEYS = ("123", "456", "789", "*0#")
 ROW_H = 34                                            # שורה ברשימת ההצעות
 PANEL_W, TOOLS_H, PAD_H, GAP = 290, 104, 266, 8        # החלק הנפתח: שורת הכלים, והמקלדת מעליה
 GROW = .22                      # שניות לפתיחת ההרחבה
-CLASS, WM_WAKE = "KosherDialerPopup", 0x8001
+CLASS, WM_WAKE = "KolFaxPopup", 0x8001
 
 
 class BMI(ctypes.Structure):

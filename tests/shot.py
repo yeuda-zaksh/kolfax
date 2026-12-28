@@ -24,10 +24,11 @@ for i in range(7): app._book.add_call(app._phone.mac, "03-5550001", ("DIALED", "
 app._refresh_calls(); run(.3); shot(app, "ring.png"); app._popup.show("📞 שיחה נכנסת", "ישראל ישראלי", "031234567", "park", False); run(.8)
 main.popup.draw("📞 שיחה נכנסת", "ישראל ישראלי", "031234567", "park", False).save(os.path.join(H, "popup_ring.png")); main.popup.draw("בהמתנה  0:35", "ישראל ישראלי מהמשרד הראשי", "שומע מוזיקה, לא אותך", False, True, "back", more=False).save(os.path.join(H, "popup_park.png"))
 app._settings["hold"] = app._cable = True; app._show_second(); run(.3); shot(app, "ring_hold.png"); app._phone.win.send("park"); run(1.5); app._call["parked"] = "music"; run(1.2); shot(app, "park.png"); app._hangup(); run(.6); shot(app, "main.png"); [app._key_press(c) for c in "035"]; run(.3); shot(app, "offers.png"); app._dial_buf.set("")
-for name in ("calls", "people", "phone"):
+for name in ("calls", "people", "phone", "fax"):
     app._open_tab(name); run(.4)
     if name == "calls": app._calls_view.canvas.event_generate("<Button-1>", x=60, y=25); run(.3)
     shot(app, name + ".png")
+app._show_call({"id": "9", "status": "Talking", "number": "031234567", "audio": "LocalDevice"}); app._open_tab("fax"); app._fax.kind = "send"; app._fax.total = 60; app._fax.event({"event": "progress", "part": "0.4", "dir": "out", "letter": "False"}); run(.4); shot(app, "fax_send.png"); app._fax.kind = ""; app._fax.event({"event": "received", "path": r"C:\הזמנה לאסיפת הורים.docx"}); app._choose_view("מסך אחד גדול"); run(.8); shot(app, "big.png"); app._choose_view("חלון קטן"); app._show_call({"status": "Ended"}); run(.5)
 app._bug = "26300.10251"; app._strip(app._btn_bug, True); app._new = {"version": "1.20.0", "notes": open(main.NEWS_PATH, encoding="utf-8").read()}; app._show_update(); app._show_tab("dial"); run(.4); shot(app, "strips.png")
 app._show_news(); run(.6); shot(app._box_win, "news.png"); app._update_now(); run(.6); shot(app._box_win, "update.png"); app._explain_bug(); run(.6); shot(app._box_win, "bug.png"); app._box_win.destroy(); app._new = None; app._show_update(); app._strip(app._btn_bug, False)
 app._open_options(); run(.8); shot(app, "options.png")

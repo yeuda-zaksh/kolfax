@@ -15,24 +15,24 @@ import web
 
 log = logging.getLogger("BTPhone")
 RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
-UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\KosherDialer"
-NAME = "דיבורית"
-OLD_NAME = "חיוג מהיר מהמחשב"
+UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\KolFax"
+NAME = "קול-פקס"
+OLD_NAME = "KolFax"
 MAKER = "YAHBDK"
-LISTED = f"נוצר על ידי \u200e@{MAKER}"        # כך זה מופיע ב"אפליקציות מותקנות"
-CREDIT = f"\u202bנוצר על ידי \u202a@{MAKER}\u202c\u202c"
+LISTED = f"מבוסס על דיבורית של \u200e@{MAKER}"        # כך זה מופיע ב"אפליקציות מותקנות"
+CREDIT = f"\u202bמבוסס על דיבורית של \u202a@{MAKER}\u202c\u202c"
 # מה שהתוכנה שומרת. מוחקים רק את אלה, ורק אם המשתמש ביקש
 OWN_FILES = ("contacts.json", "contacts.json.bad", "settings.json", "ringtone.wav", "ringtone.new.wav", "ringtone.new", "crash.txt", "log.txt", "log.txt.1", "log.txt.2")
 
 
 def data_dir():
-    d = os.path.join(os.environ["LOCALAPPDATA"], "KosherDialer")
+    d = os.path.join(os.environ["LOCALAPPDATA"], "KolFax")
     os.makedirs(d, exist_ok=True)
     return d
 
 
 def installed_exe():
-    return os.path.join(os.environ["LOCALAPPDATA"], "Programs", "KosherDialer", "KosherDialer.exe")
+    return os.path.join(os.environ["LOCALAPPDATA"], "Programs", "KolFax", "KolFax.exe")
 
 
 def portable():
@@ -65,14 +65,14 @@ def autostart(on=None):
     """on=None: בדיקה בלבד."""
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN, 0, winreg.KEY_READ | winreg.KEY_WRITE) as k:
         if on:
-            winreg.SetValueEx(k, "KosherDialer", 0, winreg.REG_SZ, f'"{installed_exe()}" --tray')
+            winreg.SetValueEx(k, "KolFax", 0, winreg.REG_SZ, f'"{installed_exe()}" --tray')
         elif on is False:
             try:
-                winreg.DeleteValue(k, "KosherDialer")
+                winreg.DeleteValue(k, "KolFax")
             except FileNotFoundError:
                 pass
         try:
-            return bool(winreg.QueryValueEx(k, "KosherDialer")[0])
+            return bool(winreg.QueryValueEx(k, "KolFax")[0])
         except FileNotFoundError:
             return False
 

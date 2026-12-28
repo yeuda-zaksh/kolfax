@@ -14,7 +14,7 @@ FILES = ("HfpBridge.exe", "AppxManifest.xml", "logo.png")
 
 
 def bridge_dir():
-    return os.path.join(os.environ["LOCALAPPDATA"], "KosherDialer", "bridge-" + VERSION)
+    return os.path.join(os.environ["LOCALAPPDATA"], "KolFax", "bridge-" + VERSION)
 
 
 def unpack():
@@ -35,7 +35,7 @@ def unpack():
 def command():
     """הדרך להפעיל את הרכיב כך ש-Windows יכיר בו כתוכנה מותקנת: דרך הכינוי שנוצר ברישום."""
     exe = unpack()
-    name = "KosherDialerBridge.exe"
+    name = "KolFaxBridge.exe"
     alias = os.path.join(os.environ["LOCALAPPDATA"], "Microsoft", "WindowsApps", name)
     if not os.path.lexists(alias):
         alias = next((p for d in os.environ.get("PATH", "").split(os.pathsep) if d
@@ -63,7 +63,7 @@ def open_phone_privacy():
 
 CALLS_BUILD = 20348      # לפי התיעוד של מיקרוסופט, מכאן יש ב-Windows את החלק שמחייג, עונה ומעביר את הקול
 OLD_WINDOWS = ("ב-Windows שבמחשב הזה חסר החלק שמחייג, עונה ומעביר את הקול, "
-               "ולכן אי אפשר לדבר בו דרך המחשב. כדי להשתמש בדיבורית צריך Windows 11.")
+               "ולכן אי אפשר לדבר בו דרך המחשב. כדי להשתמש בקול-פקס צריך Windows 11.")
 MISSING = "Windows.ApplicationModel.Calls"       # מופיע בשגיאה של Windows כשהחלק הזה חסר (דיווח של משתמש, 2026-12-25)
 
 
@@ -95,17 +95,17 @@ def explain(err):
                 "1. פותחים בתפריט התחל את \"שירותים\" (services.msc).\n"
                 "2. לחיצה כפולה על \"חומת האש של Windows Defender\".\n"
                 "3. בסוג ההפעלה בוחרים \"אוטומטי\" ולוחצים אישור.\n"
-                "4. מפעילים מחדש את המחשב ופותחים שוב את דיבורית.\n\n"
+                "4. מפעילים מחדש את המחשב ופותחים שוב את קול-פקס.\n\n"
                 "אם אי אפשר לשנות את זה, כנראה תוכנה אחרת או הגדרה במחשב כיבתה את השירות.")
     code = re.search(r"0x[0-9A-Fa-f]{8}", err)
-    return "הפעל מחדש את המחשב ופתח שוב את דיבורית.\nהפרטים המלאים נשמרו ביומן." + (f"\n\nקוד השגיאה: {code[0]}" if code else "")
+    return "הפעל מחדש את המחשב ופתח שוב את קול-פקס.\nהפרטים המלאים נשמרו ביומן." + (f"\n\nקוד השגיאה: {code[0]}" if code else "")
 
 
 def unregister():
     """מסיר מ-Windows את רכיב הדיבורית, בהסרת התוכנה."""
     try:
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                        "Get-AppxPackage KosherDialer.* | Remove-AppxPackage"],
+                        "Get-AppxPackage KolFax.* | Remove-AppxPackage"],
                        capture_output=True, timeout=90, creationflags=subprocess.CREATE_NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired) as exc:
         log.warning("unregister: %s", exc)
@@ -115,7 +115,7 @@ def register():
     """מחזיר "" בהצלחה, אחרת את הודעת השגיאה של Windows."""
     # מסירים קודם כל רישום ישן או שבור, ואז רושמים נקי
     script = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
-              "foreach($p in @(Get-AppxPackage KosherDialer.*)){"
+              "foreach($p in @(Get-AppxPackage KolFax.*)){"
               "try{$p|Remove-AppxPackage -ErrorAction Stop; Write-Output ('removed '+$p.PackageFullName)}"
               "catch{Write-Output ('remove failed: '+$_.Exception.Message)}};"
               "try{Add-AppxPackage -Register (Join-Path $env:KD_DIR 'AppxManifest.xml') "

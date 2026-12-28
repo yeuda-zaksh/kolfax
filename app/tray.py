@@ -4,7 +4,7 @@ import threading
 import time
 from ctypes import wintypes as w
 
-CLASS = "KosherDialerTray"
+CLASS = "KolFaxTray"
 WM_TRAY, WM_SHOW, WM_QUITAPP, WM_TIP = 0x8001, 0x8002, 0x8003, 0x8004
 u32, k32, sh32 = (ctypes.WinDLL(n, use_last_error=True) for n in ("user32", "kernel32", "shell32"))
 PROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
@@ -64,7 +64,7 @@ def tell_running(msg, wait=0.0):
 
 def first_instance():
     global _mutex
-    h = k32.CreateMutexW(None, False, "KosherDialerRunning")
+    h = k32.CreateMutexW(None, False, "KolFaxRunning")
     if ctypes.get_last_error() == 183:
         k32.CloseHandle(h)
         return False
@@ -131,7 +131,7 @@ class Tray:
             self.on_event("quit")
         elif msg == WM_TIP:
             n = self._nid(4 | (0x10 if self._balloon else 0))
-            n.info, n.title, self._balloon = self._balloon[:255], "דיבורית", ""
+            n.info, n.title, self._balloon = self._balloon[:255], "קול-פקס", ""
             sh32.Shell_NotifyIconW(1, ctypes.byref(n))
         elif msg == 2:
             sh32.Shell_NotifyIconW(2, ctypes.byref(self._nid(0)))

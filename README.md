@@ -1,5 +1,21 @@
 <div dir="rtl">
 
+# קול-פקס
+
+שולחים מסמך, למשל Word, בתוך שיחת טלפון רגילה בין שני טלפונים כשרים שמחוברים בבלוטוס למחשב. בלי אינטרנט.
+
+**מבוסס על [דיבורית](https://gitlab.com/YAHBDK/diburit), נוצר על ידי [@YAHBDK](https://gitlab.com/YAHBDK).** מה ששונה רשום ב-[NOTICE](NOTICE). כל מה שלמטה הוא התיעוד המקורי של דיבורית.
+
+- `app/fax` – המודם, הכיווץ והקול (C#)
+- `app/fax.py`, `app/fax_view.py` – לשונית המסמכים
+- `tests/fax_sound.js` – שני עותקים שמעבירים מסמך בקול אמיתי, במחשב אחד
+
+</div>
+
+---
+
+<div dir="rtl">
+
 # דיבורית
 
 **נוצר על ידי [@YAHBDK](https://gitlab.com/YAHBDK)**

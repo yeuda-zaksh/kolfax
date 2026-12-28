@@ -5,10 +5,10 @@
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap uap5 uap13 rescap">
-  <Identity Name="KosherDialer.HandsFree" Publisher="CN=KosherDialer" Version="1.22.0.0" ProcessorArchitecture="x64"/>
+  <Identity Name="KolFax.HandsFree" Publisher="CN=KolFax" Version="1.22.0.0" ProcessorArchitecture="x64"/>
   <Properties>
-    <DisplayName>דיבורית - חיבור לטלפון</DisplayName>
-    <PublisherDisplayName>נוצר על ידי ‎@YAHBDK</PublisherDisplayName>
+    <DisplayName>קול-פקס - חיבור לטלפון</DisplayName>
+    <PublisherDisplayName>מבוסס על דיבורית של ‎@YAHBDK</PublisherDisplayName>
     <Logo>logo.png</Logo>
   </Properties>
   <Resources><Resource Language="en-us"/></Resources>
@@ -25,11 +25,11 @@
   </Capabilities>
   <Applications>
     <Application Id="App" Executable="HfpBridge.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="דיבורית - חיבור לטלפון" Description="החיבור של דיבורית לטלפון"
+      <uap:VisualElements DisplayName="קול-פקס - חיבור לטלפון" Description="החיבור של קול-פקס לטלפון"
         BackgroundColor="transparent" Square150x150Logo="logo.png" Square44x44Logo="logo.png" AppListEntry="none"/>
       <Extensions>
         <uap5:Extension Category="windows.appExecutionAlias" Executable="HfpBridge.exe" EntryPoint="Windows.FullTrustApplication">
-          <uap5:AppExecutionAlias><uap5:ExecutionAlias Alias="KosherDialerBridge.exe"/></uap5:AppExecutionAlias>
+          <uap5:AppExecutionAlias><uap5:ExecutionAlias Alias="KolFaxBridge.exe"/></uap5:AppExecutionAlias>
         </uap5:Extension>
         <uap13:Extension Category="windows.phoneCallActivation"/></Extensions>
     </Application>

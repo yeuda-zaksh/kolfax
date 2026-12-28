@@ -7,3 +7,12 @@ https://gitlab.com/YAHBDK/diburit
 
 Anyone who distributes this program, its source code or a work based on it
 must keep this credit to @YAHBDK (Apache License 2.0, section 4).
+
+---
+קול-פקס (Kol-Fax) is based on Diburit 1.22. What was changed:
+- app/fax/*, app/fax.py, app/fax_view.py: new. Documents sent as sound inside a phone call.
+- app/main.py: the documents tab, and the update buttons are hidden in the built program.
+- app/updater.py: updates are off, because the addresses there are those of Diburit.
+- app/install.py, app/setup_bridge.py, app/tray.py, app/popup.py, app/bridge/AppxManifest.xml, tools/version.txt:
+  the name and identifiers, so both programs can be installed side by side.
+- build.bat, tools/build.sh, .github/*, tests/*: build and tests of the new parts.
