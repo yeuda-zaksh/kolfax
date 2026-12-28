@@ -5,7 +5,7 @@ exec(compile(src[:src.index('"""הרחבה בחלונית')].replace("test_more"
 D = tempfile.mkdtemp(); SEEN = os.environ["FAX_SEEN"] = os.path.join(D, "seen.txt"); F = app._fax; F.fax.exe = [sys.executable, os.path.join(H, "fake_fax.py")]
 seen = lambda: open(SEEN, encoding="utf-8").read().split("\n")[:-1] if os.path.exists(SEEN) else []
 state = lambda b: b.cget("state")
-says = lambda t: t in F.text.cget("text").replace("\n", " ").replace("\u202b", "").replace("\u202c", "")
+says = lambda t: t in F.text.cget("text").replace("\n", " ").replace("\u202b", "").replace("\u202c", "").replace("\u2068", "").replace("\u2069", "")
 # בלי שיחה: לא מאזינים, והכפתורים כבויים
 assert state(F.b_send) == state(F.b_letter) == state(F.b_test) == "disabled" and not seen()
 ph.win.send("ring"); pump(app, lambda: app._call); rest(.3); assert not seen() and state(F.b_send) == "disabled"
@@ -28,6 +28,11 @@ F.send("send", "בדרך"); pump(app, lambda: F.kind and says("25%")); app._hang
 # רכיב חסר
 F.fax.close(); F.fax.exe = [os.path.join(D, "אין.exe")]; ph.win.send("ring"); pump(app, lambda: app._call); app._answer(); pump(app, lambda: says("רכיב המסמכים חסר"))
 app._hangup(); pump(app, lambda: not app._call); app._choose_view("מסך אחד גדול"); rest(.5); assert F.b_send.winfo_ismapped()
+def whole():        # הלוח כולו נראה, גם בחלון הקטן ביותר
+    app.geometry("x".join(map(str, app._sizes()[2:]))); rest(.4); page = app._pages["fax"]
+    for w in (F.b_send, F.b_letter, F.bar, F.b_stop, F.b_last, F.b_folder): assert w.winfo_ismapped() and w.winfo_rooty() + w.winfo_height() <= page.winfo_rooty() + page.winfo_height(), (str(w), page.winfo_height())
+    assert page.winfo_rooty() + page.winfo_height() <= app.winfo_rooty() + app.winfo_height(), "הלוח יוצא מהחלון"
+F.tell("הקול של השיחה לא נמצא במחשב. לחץ בלשונית החיוג על העבר קול למחשב ונסה שוב."); whole()
 app._open_options(); rest(.3); assert not F.b_send.winfo_ismapped(); app._close_options(); rest(.3); assert F.b_send.winfo_ismapped()
 app.on_close(); print("fax OK")
 for p in (main.CONTACTS_PATH, main.SETTINGS_PATH):

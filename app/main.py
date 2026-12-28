@@ -67,7 +67,7 @@ DIAL_CHECK = 6000           # כמה לחכות לשיחה אחרי ש-Windows �
 NEWS_PATH = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "whatsnew.txt")
 WIDTH, HEIGHT = 400, 648    # גודל החלון
 BIG_WIDTH, BIG_HEIGHT = 1180, 780      # ובתצוגה של מסך אחד גדול
-FAX_HEIGHT = 300            # גובה לוח המסמכים בתצוגה הגדולה
+FAX_HEIGHT = 262            # גובה לוח המסמכים בתצוגה הגדולה
 STRIP, TECH = 42, 150       # כמה גובה מוסיפים פס הודעה והלוח הטכני
 TABS = (("dial", "\uE75F", "חיוג"), ("fax", "\uE8A5", "מסמכים"), ("calls", "\uE81C", "אחרונות"), ("people", "\uE77B", "אנשי קשר"),
         ("phone", "\uE702", "טלפון"), ("options", "\uE713", "הגדרות"))
@@ -471,6 +471,7 @@ class BTPhoneApp(ctk.CTk):
             self._btn_options.pack_forget()
             self._calls_title.pack_forget()
             self._people_title.grid_forget()
+        self._fax.compact(big)
         for key in self._pad.winfo_children():
             key.configure(height=(48 if big else 38) if key.cget("text") in "123456789*0#" else 32)
         self._turn_page(self._tab)
@@ -531,6 +532,7 @@ class BTPhoneApp(ctk.CTk):
         if self._settings["big"]:       # הכול מוצג, וההגדרות נפתחות במקום השיחות האחרונות
             left, other = ("options", "calls") if name == "options" else ("calls", "options")
             self._pages[other].grid_forget()
+            self._body.rowconfigure(2, minsize=round(FAX_HEIGHT * self._get_window_scaling()) if left == "calls" else 0)
             if left == "calls":             # המסמכים מתחת לשיחות
                 self._pages["fax"].grid(row=2, column=0, padx=(0, 4), pady=(8, 0), sticky="nsew")
             else:

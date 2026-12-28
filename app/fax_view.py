@@ -66,6 +66,10 @@ class FaxPage:
         self.help.grid(row=7, column=0, columnspan=2, padx=14, pady=(2, 0), sticky="e")
         self.draw()
 
+    def compact(self, on):
+        """במסך הגדול אין מקום להסבר."""
+        self.help.grid_remove() if on else self.help.grid()
+
     # ── מצב השיחה ──
     def call(self, id, status="", audio=""):
         """נקרא בכל שינוי בשיחה. id=None: אין שיחה."""
@@ -183,9 +187,9 @@ class FaxPage:
         elif ev == "received":
             self.last, self.incoming = m["path"], False
             self.bar.set(1)
-            name = os.path.basename(self.last)
+            name = f"\u2068{os.path.basename(self.last)}\u2069"       # הסיומת באנגלית לא קופצת לצד השני
             self.tell(f"✔ התקבל מסמך: {name}", good=True)
-            self.app._tray.set_tip(self.app._tray.tip, f"התקבל מסמך: {name}")
+            self.app._tray.set_tip(self.app._tray.tip, f"התקבל מסמך: {os.path.basename(self.last)}")
         elif ev == "probe":
             self.heard[int(m["speed"])] = int(m["heard"])
             self.tell("נקלטו בבדיקה, מהאיטי למהיר: " + " · ".join(f"{self.heard.get(i, 0)}/{m['of']}" for i in range(1, SPEEDS + 1)))
