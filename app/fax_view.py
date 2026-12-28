@@ -174,7 +174,11 @@ class FaxPage:
                 left = f", נשאר בערך {span(self.total * (1 - part))}" if part < 1 else ""
                 self.tell(f"{'משמיע' if self.kind != 'send' else 'שולח'}: {int(part * 100)}%{left}")
             else:
-                self.tell(f"מקבל: {int(part * 100)}%" + (". אם זה נעצר לפני הסוף, השמע את ההקלטה שוב והחסר יושלם." if m["letter"] == "True" and part < 1 else ""))
+                self.tell(f"מקבל: {int(part * 100)}%")
+        elif ev == "cut":
+            self.incoming = False
+            self.tell(f"נקלטו {int(float(m['part']) * 100)}%, והשאר לא הגיע ברור. השמע את ההקלטה שוב. אם זה לא מספיק, לחץ שוב \"השמע למקליט\" והקלט מחדש: "
+                      "הפעם זה יהיה איטי ובטוח יותר, ומה שכבר נקלט נשמר.", bad=True)
         elif ev == "sent":
             kind, self.kind = self.kind, ""
             if m["ok"] == "True":

@@ -15,6 +15,7 @@ app._phone.audio_to_pc(False); rest(.6)
 if not F.ready: assert seen()[-1] == "deaf"; ph.win.send("pickup"); pump(app, lambda: F.ready)
 F.send("send", r"C:\א\מכתב יפה.docx"); pump(app, lambda: says("הגיע בשלמותו")); assert seen()[-1] == r"send C:\א\מכתב יפה.docx" and not F.kind
 F.send("letter", r"C:\מקבל.docx"); pump(app, lambda: says("התקבל מסמך: מכתב.docx")); assert state(F.b_last) == "normal" and not F.incoming
+F.send("letter", "קטוע"); pump(app, lambda: says("נקלטו 37%")); assert not F.incoming and state(F.b_letter) == "normal"
 F.test(); pump(app, lambda: says("5/5"))
 # שליחה בדרך: אין שליחה שנייה, ואפשר לעצור
 F.send("send", "בדרך"); pump(app, lambda: says("25%")); assert state(F.b_send) == "disabled" and state(F.b_stop) == "normal"

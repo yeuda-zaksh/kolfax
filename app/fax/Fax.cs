@@ -52,6 +52,7 @@ static class Fax
         link.SendFinished += delegate(bool ok, string why) { Finish(ok, why); };
         link.FileReceived += Save;
         link.ProbeHeard += delegate(int p, int n, int of) { Emit("probe", "speed", p, "heard", n, "of", of); };
+        link.LetterCut += delegate(double f) { Emit("cut", "part", f.ToString("0.000", CultureInfo.InvariantCulture)); };
         Emit("hello", "folder", folder);
         new Thread(Watch) { IsBackground = true }.Start();
 
@@ -98,14 +99,14 @@ static class Fax
                 if (kind != 3)
                 {
                     size = new FileInfo(path).Length; if (size > 20 << 20) throw new ArgumentException("size");
-                    packed = Link.PackBest(Path.GetFileName(path), File.ReadAllBytes(path));
+                    packed = Link.PackBest(Path.GetFileName(path), ReadOpen(path));
                     if (packed.Length > Link.MaxBlob / 2) throw new ArgumentException("size");
                 }
                 lock (Gate)
                 {
                     if (canceled || busy != kind) return;       // נעצר בזמן ההכנה
                     if (kind == 1) { link.SendPacked(packed); seconds = packed.Length * 8 / 1100.0; }
-                    else if (kind == 2) seconds = link.QueueLetter(packed);
+                    else if (kind == 2) { bool again = link.Partly(packed); if (again) Note("letter again, slower"); seconds = link.QueueLetter(packed, again ? Link.SafeSpeed : Link.LetterSpeed); }
                     else { link.ResetProbe(); seconds = link.SendProbe(null, 3000); }
                     began = DateTime.Now; playing = true;
                 }
@@ -114,6 +115,13 @@ static class Fax
             catch (ArgumentException) { Finish(false, "size"); }
             catch (Exception e) { Note("prepare: " + e.Message); Finish(false, "read"); }
         });
+    }
+
+    // גם מסמך שפתוח עכשיו ב-Word
+    static byte[] ReadOpen(string path)
+    {
+        using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var m = new MemoryStream()) { f.CopyTo(m); return m.ToArray(); }
     }
 
     // נקרא גם מתוך האירועים של link, ולכן בלי לנעול כלום

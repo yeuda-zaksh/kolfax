@@ -52,7 +52,8 @@ namespace KolFax
         public int LocalEcho = 500 * Ms;
         public event Action<byte[]> GiftReceived = delegate { };
         readonly Dictionary<int, byte[]> gift = new Dictionary<int, byte[]>(); bool giftDone;
-        long lastHeard = -1;
+        long lastHeard = -1, lastSync = -1;
+        public event Action<double> LetterCut = delegate { };            // the recording ended and the document is not whole
         // True while a transfer or test is going on, when nothing else should enter the call.
         public bool Active { get { return Sending || !Quiet || ackAt >= 0 || (lastHeard >= 0 && clock - lastHeard < 6000 * Ms); } }
 
@@ -80,7 +81,8 @@ namespace KolFax
         {
             foreach (Packet p in rx.Push(src, n))
             {
-                if (p.Body == null) { Log(string.Format("heard p{0} sync={1:0.00} broken", p.Profile.Id, p.Sync)); continue; }
+                lastSync = clock;
+                if (p.Body == null) { Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0} broken", p.Profile.Id, p.Sync, p.Snr)); continue; }
                 Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0}", p.Profile.Id, p.Sync, p.Snr));
                 lastHeard = clock;
                 if (p.Profile.Id == 0) OnControl(p.Body); else OnData(p.Profile, p.Body);
@@ -119,7 +121,7 @@ namespace KolFax
         }
 
         // The call is over: drop everything that waits to be played or answered.
-        public void HangUp() { output.Clear(); outPos = 0; ackAt = -1; lastHeard = -1; state = State.Idle; if (delivered) { inBlob = null; delivered = false; } }     // a whole document may be sent again in the next call; half of one is kept
+        public void HangUp() { output.Clear(); outPos = 0; ackAt = -1; lastHeard = lastSync = -1; state = State.Idle; if (delivered) { inBlob = null; delivered = false; } }     // a whole document may be sent again in the next call; half of one is kept
         public void Silence() { output.Clear(); outPos = 0; }
         public void Stop()
         {
@@ -159,6 +161,11 @@ namespace KolFax
         void Tick()
         {
             if (ackAt >= 0 && clock >= ackAt && !rx.Busy) { ackAt = -1; SendAck(); }
+            if (lastSync >= 0 && clock - lastSync > 4000 * Ms && !rx.Busy)
+            {
+                lastSync = -1;
+                if (Letters && !Sending && inBlob != null && !delivered) LetterCut(Math.Min(0.99, (double)(haveCount + parity.Count) / have.Length));
+            }
             if (state == State.Idle || clock < deadline || rx.Busy) return;
             if (++silentTries > MaxSilentTries) { state = State.Idle; SendFinished(false, "no answer"); return; }
             if (state == State.Greeting) { Greet(); return; }
@@ -282,13 +289,18 @@ namespace KolFax
         const byte LetterMark = 0xFF;
         readonly Dictionary<int, byte[]> parity = new Dictionary<int, byte[]>(); readonly List<byte[]> waiting = new List<byte[]>();
 
-        public double QueueLetter(byte[] packed)
+        // The phone network may lower the voice quality in the middle of a call. Speed 4 then loses
+        // everything, 3 loses almost nothing, and 2 holds even when the quality drops much further.
+        public const int LetterSpeed = 3, SafeSpeed = 2;
+        // Part of this very document was already heard here, and the rest did not make it.
+        public bool Partly(byte[] packed) { return inBlob != null && !delivered && haveCount + parity.Count > 0 && inLength == packed.Length && inCrc == Modem.Crc32(packed, packed.Length); }
+        public double QueueLetter(byte[] packed, int speed = LetterSpeed)
         {
             if (packed.Length > MaxBlob / 2) throw new ArgumentException("file too large");
             uint crc = Modem.Crc32(packed, packed.Length); byte s = (byte)(crc % 15);
             var hello = new byte[16]; hello[0] = Letter; hello[1] = s; Put(hello, 2, (uint)packed.Length); Put(hello, 6, crc);
             int k = (packed.Length + Chunk - 1) / Chunk;
-            Profile p = Modem.Profiles[4];                  // the top speed fails too often when nothing can be repeated
+            Profile p = Modem.Profiles[speed];
             int per = (p.BodyBytes - Header) / Chunk, plain = (k + per - 1) / per, extra = Math.Max(2, (plain + 4) / 5);
             var padded = new byte[k * Chunk]; Array.Copy(packed, padded, packed.Length);
             output.Enqueue(new float[400 * Ms]);

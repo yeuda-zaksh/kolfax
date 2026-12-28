@@ -17,5 +17,6 @@ with open(os.environ["FAX_SEEN"], "a", encoding="utf-8") as seen:
             if "דרך" not in a: e("sent", ok="True", why="", kind=c, seconds="12"); kind = ""
             if c == "test": e("probe", speed="1", heard="5", of="5")
             if "מקבל" in a: e("progress", part="0.500", dir="in", letter="True"); e("received", path=os.path.join(os.path.dirname(os.environ["FAX_SEEN"]), "מכתב.docx"), size="1")
+            if "קטוע" in a: e("progress", part="0.370", dir="in", letter="True"); e("cut", part="0.370")
             if "נופל" in a: sys.exit(3)
         elif c == "stop" and kind: e("sent", ok="False", why="stopped", kind=kind, seconds="1"); kind = ""
