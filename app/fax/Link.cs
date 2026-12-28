@@ -41,7 +41,7 @@ namespace KolFax
 
         // receiver
         byte[] inBlob; bool[] have; int haveCount; uint inCrc; byte inSession; int inLength; int inWindow;
-        long ackAt = -1; bool delivered;
+        long ackAt = -1; bool delivered; double heardSnr;
 
         readonly int[] probeHeard = new int[Modem.Profiles.Length];
         readonly HashSet<int> probeSeen = new HashSet<int>();
@@ -85,7 +85,7 @@ namespace KolFax
                 if (p.Body == null) { Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0} broken", p.Profile.Id, p.Sync, p.Snr)); continue; }
                 Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0}", p.Profile.Id, p.Sync, p.Snr));
                 lastHeard = clock;
-                if (p.Profile.Id == 0) OnControl(p.Body); else OnData(p.Profile, p.Body);
+                if (p.Profile.Id == 0) { heardSnr = p.Snr; OnControl(p.Body); } else OnData(p.Profile, p.Body);
             }
         }
 
@@ -175,6 +175,9 @@ namespace KolFax
             deadline = clock + QueueLength() + AckTimeout;
         }
 
+        // Measured with the control packets over simulated and real calls.
+        static int StartSpeed(double snr) { return snr >= 11.2 ? 4 : snr >= 7.9 ? 3 : snr >= 6.4 ? 2 : 1; }
+
         void Slower() { if (profile > 1) { profile--; holdUp = penalty; penalty = Math.Min(16, penalty * 2); } }
 
         void OnAck(byte[] b)
@@ -190,14 +193,14 @@ namespace KolFax
                 state = State.Idle; output.Clear(); outPos = 0;
                 SendFinished(true, ""); return;
             }
-            if (state == State.Greeting) { silentTries = 0; SendWindow(); return; }
+            if (state == State.Greeting) { silentTries = 0; if (b[21] > 0) profile = StartSpeed(b[21] / 10.0); Log(string.Format("line {0:0.0} dB, start p{1}", b[21] / 10.0, profile)); SendWindow(); return; }
             if (state != State.Waiting || b[20] != window || QueueLength() > Gap) return;
             silentTries = 0;
             int lost = 0;
             foreach (var f in inFlight) for (int i = 0; i < f[1]; i++) if (!acked[f[0] + i]) { lost++; break; }
             double share = (double)lost / inFlight.Count;
             Log(string.Format("window {0}: lost {1}/{2}", window, lost, inFlight.Count));
-            if (share > 0.35) Slower();
+            if (share > 0.35) { Slower(); if (b[21] > 0) profile = Math.Min(profile, StartSpeed(b[21] / 10.0)); }      // straight to what the line can carry now
             else if (holdUp > 0) holdUp--;
             else if (share <= 0.1 && profile < Modem.Profiles.Length - 1) profile++;
             SendWindow();
@@ -273,12 +276,13 @@ namespace KolFax
         void SendAck()
         {
             if (inBlob == null || Sending) return;
-            var b = new byte[21];
+            var b = new byte[22];
             int first = 0;
             while (first < have.Length && have[first]) first++;
             b[0] = Ack; b[1] = inSession; b[2] = (byte)first; b[3] = (byte)(first >> 8);
             for (int i = 0; i < 128 && first + i < have.Length; i++) if (have[first + i]) b[4 + (i >> 3)] |= (byte)(1 << (i & 7));
             b[20] = (byte)inWindow;
+            b[21] = (byte)Math.Max(1, Math.Min(255, heardSnr * 10));       // how clearly the other side is heard
             SendControl(b);
         }
 
