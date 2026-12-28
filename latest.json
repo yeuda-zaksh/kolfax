@@ -1,0 +1,14 @@
+{
+  "version": "1.22.0",
+  "notes": "- חדש: בהגדרות, תחת \"עדכונים\", אפשר לחזור לגרסה קודמת. בוחרים גרסה מהרשימה, והתוכנה מורידה ומתקינה אותה. אנשי הקשר וההגדרות נשארים.\n- כדי לחזור לגרסה החדשה לוחצים על הכפתור הירוק למעלה.",
+  "setup": {
+    "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.22.0/Diburit-Setup.exe",
+    "sha256": "45970cc8acb4e8b51777ad155cb0c702194db0193826226965b09ea87f27ec88",
+    "size": 19824874
+  },
+  "portable": {
+    "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.22.0/Diburit-Portable.exe",
+    "sha256": "50f81432b164529af160546714c3fc61568a726b9a212485ca06524af069fddc",
+    "size": 19824133
+  }
+}

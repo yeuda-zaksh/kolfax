@@ -1,0 +1,107 @@
+[
+ {
+  "version": "1.22.0",
+  "date": "28.12.2026",
+  "notes": "- חדש: בהגדרות, תחת \"עדכונים\", אפשר לחזור לגרסה קודמת. בוחרים גרסה מהרשימה, והתוכנה מורידה ומתקינה אותה. אנשי הקשר וההגדרות נשארים.\n- כדי לחזור לגרסה החדשה לוחצים על הכפתור הירוק למעלה.",
+  "setup": {
+   "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.22.0/Diburit-Setup.exe",
+   "sha256": "45970cc8acb4e8b51777ad155cb0c702194db0193826226965b09ea87f27ec88",
+   "size": 19824874
+  },
+  "portable": {
+   "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.22.0/Diburit-Portable.exe",
+   "sha256": "50f81432b164529af160546714c3fc61568a726b9a212485ca06524af069fddc",
+   "size": 19824133
+  }
+ },
+ {
+  "version": "1.21.1",
+  "date": "28.12.2026",
+  "notes": "- תיקון: התוכנה כתבה \"מחובר\" גם כשהטלפון לא התחבר לשיחות, ואז החיוג לא יצא. עכשיו היא מנסה שוב כמה פעמים.\n- אם הטלפון לא מצליח להתחבר לשיחות, מופיע הסבר מה לעשות.",
+  "setup": {
+   "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.21.1/Diburit-Setup.exe",
+   "sha256": "34f9e7e998090b5632b7adb81d7167eb7409fab773bfbcc1e3bb2a0fea65d2d4",
+   "size": 19820233
+  },
+  "portable": {
+   "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.21.1/Diburit-Portable.exe",
+   "sha256": "7d27e2474461595417642038a000d432006b202d90d7ff6d5f516c65094f7f69",
+   "size": 19821818
+  }
+ },
+ {
+  "version": "1.21.0",
+  "date": "28.12.2026",
+  "notes": "- חדש: קבוצות באנשי הקשר, למשל משפחה או חברים. לוחצים \"קבוצות\", נותנים שם ומסמנים מי בפנים.\n- אפשר לבחור צלצול מיוחד לכל קבוצה, וגם לאיש קשר אחד בכפתור \"ערוך\".\n- הקלטה אוטומטית: בהגדרות בוחרים אם להקליט כל שיחה, ואפשר לקבוע אחרת לקבוצה או לאיש קשר.\n- בהגדרות, ליד \"תצוגה\", אפשר לבחור בין חלון קטן לבין מסך אחד גדול שמציג הכול יחד.",
+  "setup": {
+   "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.21.0/Diburit-Setup.exe",
+   "sha256": "d44c0578231dc72362dd6ad662af8d102d755e1864ba1008190376709861b705",
+   "size": 19820982
+  },
+  "portable": {
+   "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.21.0/Diburit-Portable.exe",
+   "sha256": "baf8f4c707d72a473bef3e52e3cbd22565a435fb5f91acb23c3f289bde11acc8",
+   "size": 19821577
+  }
+ },
+ {
+  "version": "1.20.0",
+  "date": "27.12.2026",
+  "notes": "- חדש: בהגדרות, ליד \"תצוגה\", אפשר לבחור \"מסך אחד גדול\": החיוג, השיחות האחרונות, אנשי הקשר והטלפון מוצגים יחד. מי שנוח לו עם החלון הקטן לא צריך לעשות כלום.\n- תיקון: אחרי לחיצה על \"שיחה נוספת\", המספר שמקישים כבר לא נשלח לשיחה הפעילה. מקישים, ולוחצים \"חייג\". הכפתור \"מקלדת\" ממשיך לשלוח שלוחות לשיחה.\n- חדש: גם בחלונית הקופצת, אחרי \"שיחה נוספת\" אפשר לכתוב שם או תחילת מספר, ולבחור איש קשר מהרשימה.\n- חלון קטן וחדש: בשורה למעלה עוברים בין חיוג, שיחות אחרונות, אנשי קשר, טלפון והגדרות.\n- אפשרות בהגדרות: לענות עם מוזיקה בהמתנה. המתקשר שומע מוזיקה ולא אותך, עד שתלחץ \"חזור לשיחה\".\n- אם יש במחשב תקלה מוכרת שמפריעה לשיחות, התוכנה תגיד את זה מיד ותסביר מה לעשות.",
+  "setup": {
+   "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.20.0/Diburit-Setup.exe",
+   "sha256": "57ee7f9218c085318c34abb6772f430390a8c084ea92c54cee5af1e3cb8fee00",
+   "size": 19808297
+  },
+  "portable": {
+   "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.20.0/Diburit-Portable.exe",
+   "sha256": "67e5159d2b46234d1094dfefceb13416e22fcf8548dac0b2f5b9ecd25dfe230c",
+   "size": 19809067
+  }
+ },
+ {
+  "version": "1.19.1",
+  "date": "27.12.2026",
+  "notes": "- תיקון: אחרי לחיצה על \"שיחה נוספת\", המספר שמקישים כבר לא נשלח לשיחה הפעילה. מקישים, ולוחצים \"חייג\". הכפתור \"מקלדת\" ממשיך לשלוח שלוחות לשיחה.\n- חדש: גם בחלונית הקופצת, אחרי \"שיחה נוספת\" אפשר לכתוב שם או תחילת מספר, ולבחור איש קשר מהרשימה.\n- חלון קטן וחדש: בשורה למעלה עוברים בין חיוג, שיחות אחרונות, אנשי קשר, טלפון והגדרות.\n- אפשרות בהגדרות: לענות עם מוזיקה בהמתנה. המתקשר שומע מוזיקה ולא אותך, עד שתלחץ \"חזור לשיחה\".\n- אם יש במחשב תקלה מוכרת שמפריעה לשיחות, התוכנה תגיד את זה מיד ותסביר מה לעשות.",
+  "setup": {
+   "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.19.1/Diburit-Setup.exe",
+   "sha256": "a265e58f64a410440d854aec506a61e8105e3840a9b5fb954f131f9356e4c7a3",
+   "size": 19804080
+  },
+  "portable": {
+   "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.19.1/Diburit-Portable.exe",
+   "sha256": "c9757cc5bc8fad9bc1789b047a6440618dca287aed23f1c7340592d40081f73d",
+   "size": 19804167
+  }
+ },
+ {
+  "version": "1.19.0",
+  "date": "27.12.2026",
+  "notes": "- חלון קטן וחדש: בשורה למעלה עוברים בין חיוג, שיחות אחרונות, אנשי קשר, טלפון והגדרות.\n- אפשרות חדשה: לענות עם מוזיקה בהמתנה. מפעילים בהגדרות, ואז בזמן צלצול יש גם כפתור \"בהמתנה\": המתקשר שומע מוזיקה ולא אותך, עד שתלחץ \"חזור לשיחה\". אפשר לבחור גם מנגינה מהמחשב.\n- אחרי כל עדכון ייפתח חלון כזה, שמספר מה חדש.\n- אם יש במחשב תקלה מוכרת שמפריעה לשיחות, התוכנה תגיד את זה מיד ותסביר מה לעשות.\n- לחיצות חוזרות על \"חייג\" כבר לא מצטברות לתור של חיוגים, ואם החיוג לא יצא התוכנה תודיע.",
+  "setup": {
+   "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.19.0/Diburit-Setup.exe",
+   "sha256": "d65fdcb5ca81a7b58f88fad3d82ece13e317f3582de71bbd449bb91877d8275b",
+   "size": 19798284
+  },
+  "portable": {
+   "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.19.0/Diburit-Portable.exe",
+   "sha256": "f8adabf909ef2051c54fb7761fa2bc5d79499d66f9c3177d4a2064cebda8d637",
+   "size": 19797537
+  }
+ },
+ {
+  "version": "1.18.1",
+  "date": "27.12.2026",
+  "notes": "- התוכנה בודקת אם יש עדכון בכל הפעלה ופעם בשעה, במקום כל דקה. אפשר עדיין לבדוק ידנית בהגדרות\n- אם האינטרנט עוד לא עלה כשהמחשב נדלק, התוכנה מנסה שוב אחרי כמה דקות",
+  "setup": {
+   "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.18.1/Diburit-Setup.exe",
+   "sha256": "390b5d16ed768199ed13a667b84d88ac62d71d3a9bd6febc8cf8e25c3197420d",
+   "size": 19760807
+  },
+  "portable": {
+   "url": "https://gitlab.com/api/v4/projects/YAHBDK%2Fdiburit/packages/generic/diburit/1.18.1/Diburit-Portable.exe",
+   "sha256": "cf3b6e11f7c8148667638bd28eb924df13dfce5030c2a85646d31a69162637cc",
+   "size": 19760796
+  }
+ }
+]

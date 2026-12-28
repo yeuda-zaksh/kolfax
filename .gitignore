@@ -1,0 +1,18 @@
+# פרטי, או נוצר לבד
+CLAUDE.md
+קרא אותי.txt
+ישן/
+build/
+__pycache__/
+app/bridge/*.exe
+log.txt*
+crash.txt
+contacts*.json
+settings*.json
+ringtone*.wav
+speech/
+tests/*.png
+tests/result*.txt
+tests/phone_state*.txt
+app/bridge-*/
+app/תוסף לדפדפן/
