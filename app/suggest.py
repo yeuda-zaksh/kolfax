@@ -58,7 +58,7 @@ class SuggestList(ctk.CTkFrame):
         self.items, self.at, self.open, self._job = [], -1, False, None
         self.rows, self.count = [], 0
         for i in range(ROWS):
-            r = ctk.CTkFrame(self, fg_color=self.normal, corner_radius=6, cursor="hand2", height=32)
+            r = ctk.CTkFrame(self, fg_color=self.normal, corner_radius=6, cursor="hand2", height=34)
             name = ctk.CTkLabel(r, text="", font=("Segoe UI", 14), text_color=text)
             name.pack(side="right", padx=10, pady=2)
             number = ctk.CTkLabel(r, text="", font=("Segoe UI", 13), text_color=sub)

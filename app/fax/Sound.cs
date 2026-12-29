@@ -366,13 +366,30 @@ namespace KolFax
     // Turns the PC microphone off while sounds are being sent, so that the room does not get mixed
     // into them. What was turned off is written down first: if the program dies, the next run of it
     // turns the microphone back on. One that the user had muted stays muted.
+    // Speakers does the same for what the user hears while a document arrives. Windows still hands the
+    // sound to the loopback capture; where a driver does not, Sound notices and turns it back on.
     public static class Microphone
     {
-        static readonly object Lock = new object();
-        static List<string> Defaults()
+        static readonly Off off = new Off(1);
+        public static bool Silent() { return off.Silent(); }
+        public static void Take(string file) { off.Take(file); }
+        public static void GiveBack(string file) { off.GiveBack(file); }
+    }
+    public static class Speakers
+    {
+        static readonly Off off = new Off(0);
+        public static bool Silent() { return off.Silent(); }
+        public static void Take(string file) { off.Take(file); }
+        public static void GiveBack(string file) { off.GiveBack(file); }
+    }
+    sealed class Off
+    {
+        readonly int flow; public Off(int flow) { this.flow = flow; }
+        readonly object Lock = new object();
+        List<string> Defaults()
         {
             var r = new List<string>(); var e = (Sound.IEnumerator)new Sound.Enumerator();
-            for (int role = 0; role < 3; role++) { Sound.IDevice d; string id; if (e.GetDefaultAudioEndpoint(1, role, out d) >= 0 && d.GetId(out id) >= 0 && !r.Contains(id)) r.Add(id); }
+            for (int role = 0; role < 3; role++) { Sound.IDevice d; string id; if (e.GetDefaultAudioEndpoint(flow, role, out d) >= 0 && d.GetId(out id) >= 0 && !r.Contains(id)) r.Add(id); }
             return r;
         }
         static IVolume Of(string id)
@@ -382,9 +399,9 @@ namespace KolFax
         }
         static bool Muted(string id) { bool m; var v = Of(id); return v == null || v.GetMute(out m) < 0 || m; }
         static bool Set(string id, bool on) { Guid none = Guid.Empty; var v = Of(id); return v != null && v.SetMute(on, ref none) >= 0; }
-        public static bool Silent() { foreach (string id in Defaults()) if (!Muted(id)) return false; return true; }
+        public bool Silent() { foreach (string id in Defaults()) if (!Muted(id)) return false; return true; }
 
-        public static void Take(string file)
+        public void Take(string file)
         {
             lock (Lock)
             {
@@ -394,7 +411,7 @@ namespace KolFax
                 File.WriteAllLines(file, mine.ToArray()); foreach (string id in mine) Set(id, true);
             }
         }
-        public static void GiveBack(string file)
+        public void GiveBack(string file)
         {
             lock (Lock)
             {

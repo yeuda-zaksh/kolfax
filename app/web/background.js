@@ -7,12 +7,12 @@ function send(what, text) {
 }
 
 function tell(text) {
-  chrome.notifications.create("diburit", { type: "basic", iconUrl: "icon.png", title: "דיבורית", message: text });
+  chrome.notifications.create("diburit", { type: "basic", iconUrl: "icon.png", title: "קול-פקס", message: text });
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.contextMenus.removeAll();
-  chrome.contextMenus.create({ id: "dial", title: "דיבורית - חיוג", contexts: ["page", "frame", "selection", "link", "editable", "image"], visible: false });
+  chrome.contextMenus.create({ id: "dial", title: "קול-פקס - חיוג", contexts: ["page", "frame", "selection", "link", "editable", "image"], visible: false });
   send("hello", "").catch(() => {});
   for (const tab of await chrome.tabs.query({}))          // גם דפים שכבר היו פתוחים
     chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["page.js"] }).catch(() => {});
@@ -21,7 +21,7 @@ chrome.runtime.onStartup.addListener(() => send("hello", "").catch(() => {}));
 
 chrome.runtime.onMessage.addListener((msg) => {
   number = msg.number;
-  chrome.contextMenus.update("dial", { visible: !!number, title: "דיבורית - חיוג אל \u202a" + number + "\u202c" }, () => chrome.runtime.lastError);
+  chrome.contextMenus.update("dial", { visible: !!number, title: "קול-פקס - חיוג אל \u202a" + number + "\u202c" }, () => chrome.runtime.lastError);
 });
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
@@ -33,6 +33,6 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     const answer = await send("dial", num);
     if (!answer.ok) throw 0;
   } catch {
-    tell("התוכנה דיבורית לא פועלת. הפעל אותה ונסה שוב.");
+    tell("התוכנה קול-פקס לא פועלת. הפעל אותה ונסה שוב.");
   }
 });

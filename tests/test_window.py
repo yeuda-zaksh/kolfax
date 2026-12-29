@@ -3,7 +3,7 @@ import faulthandler, json, os, shutil, sys, tempfile, time
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(H, "..", "app"))
 sys.stdout = sys.stderr = open(os.path.join(H, "result_window.txt"), "w", encoding="utf-8", buffering=1)
 faulthandler.dump_traceback_later(115, exit=True, file=sys.stdout)
-import main, popup; D = tempfile.mkdtemp(); SET = os.path.join(D, "settings.json"); V = main.setup_bridge.VERSION
+import main, popup; D = tempfile.mkdtemp(); SET = os.path.join(D, "settings.json"); V = main.setup_bridge.VERSION; main.BTPhoneApp._in_sight = lambda s: False      # החלונית נבדקת כאילו החלון הראשי סגור
 main.CONTACTS_PATH = os.path.join(D, "contacts.json"); main.SETTINGS_PATH = SET; fake = [sys.executable, os.path.join(H, "fake_bridge.py")]
 main.ringer.winsound.PlaySound = lambda *a: None; main.install.autostart = lambda on=None: False; main.BTPhoneApp._first_setup = lambda s: None
 real_bug = main.setup_bridge.call_bug; main.setup_bridge.call_bug = lambda: ""; opened = []; main.setup_bridge.open_windows_update = lambda: opened.append(1)
@@ -41,7 +41,7 @@ for name, *_ in main.TABS:
 assert app._options_win.winfo_exists(); app._open_tab("dial"); assert not app._options_win.winfo_exists(); print("tabs OK")
 size = app.winfo_height(); app._strip(app._btn_bug, True); app._strip(app._btn_update, True); rest(); inside(app); assert app.winfo_height() > size; app._strip(app._btn_bug, False); app._strip(app._btn_update, False); rest(); assert abs(app.winfo_height() - size) <= 2; print("strips OK")
 # חיוג מהרשימות, והמעבר למסך השיחה
-app._book.add(ph.mac, "סבא", "03-1234567"); app._refresh_contacts(); app._open_tab("people"); rest(.1); button = next(b for b in app._pages["people"].winfo_children() if getattr(b, "_text", "") == "📞 חייג")
+app._book.add(ph.mac, "סבא", "03-1234567"); app._refresh_contacts(); app._open_tab("people"); rest(.1); button = next(b for b in app._pages["people"].winfo_children() if getattr(b, "_text", "") == "חייג")
 button.invoke(); rest(.1); assert not app._call and "בחר קודם" in app._notice.cget("text"); app._tree.selection_set(next(iter(app._rows))); app.update(); button.invoke(); pump(lambda: app._call and app._call["status"] == "Talking"); assert app._tab == "dial"
 long = "ישראל ישראלי מהמשרד הראשי בירושלים עיר הקודש"; app._call["name"] = long; app._show_state(app._call); rest(.1); inside(app); app._hangup(); pump(lambda: not app._call); print("dial from lists OK")
 
@@ -78,7 +78,7 @@ def ring(*flags): fresh(*flags); app._open_tab("dial"); ph.win.send("ring"); pum
 def click(tag): x = popup.spots(P.info[3])[tag]; main.tray.u32.PostMessageW(P.hwnd, 0x202, 0, round((popup.PAD + 52) * P.k) << 16 | round((popup.PAD + x) * P.k))
 parked = lambda: app._call and app._call.get("parked")
 ring(); assert app._btn_park.winfo_ismapped() and not app._btn_dial_call.winfo_ismapped(); inside(app); click("park"); pump(parked); assert parked() == "held" and app._muted and P.info[5] == "back" and not P.info[3] and not app._ring_flash and not app._can_add()
-rest(1.3); assert "בהמתנה" in P.info[0] and "0:0" in P.info[0] and app._btn_dial_call.winfo_ismapped() and "חזור" in app._btn_answer.cget("text") and "לא שומע אותך" in log(); inside(app)
+rest(1.3); assert "בהמתנה" in P.info[0] and "0:0" in P.info[0] and not app._btn_dial_call.winfo_ismapped() and "חזור" in app._btn_answer.cget("text") and "לא שומע אותך" in log(); inside(app)
 click("answer"); pump(lambda: app._call and not parked()); rest(); assert "resumed: held" in log() and not app._muted and "פעילה" in P.info[0] and app._call["status"] == "Talking"; app._hangup(); pump(lambda: not app._call); assert app._book.calls(ph.mac)[0]["kind"] == "RECEIVED"
 ring("silent"); app._btn_park.invoke(); pump(parked); rest(); assert app._call["status"] == "Talking" and "בהמתנה" in P.info[0], "טלפון שלא מדווח על ההמתנה"; click("mute"); pump(lambda: not parked()); assert not app._muted; app._hangup(); pump(lambda: not app._call)
 ring("nohold"); click("park"); pump(parked); assert parked() == "muted" and app._muted and "רק המיקרופון" in log(); rest(1.1); assert "לא שומע" in P.info[2]; app._answer(); pump(lambda: not parked()); app._hangup(); pump(lambda: not app._call)

@@ -11,7 +11,7 @@ app = main.BTPhoneApp(hidden=True); app.withdraw()
 app.protocol("WM_DELETE_WINDOW", app.on_close)
 def go():
     if not app._devices: return app.after(300, go)
-    app._installed = True; app._btn_scan.configure(state="normal", text="⟳ סרוק"); app._connect(app._devices[0]); app.after(4500, names)
+    app._installed = True; app._btn_scan.configure(state="normal", text="חפש"); app._connect(app._devices[0]); app.after(4500, names)
 def names():
     m = app._phone.mac
     app.after(1500, window if "window" in sys.argv else settings if "settings" in sys.argv else second if "long" in sys.argv else first)

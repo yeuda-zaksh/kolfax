@@ -5,7 +5,7 @@ H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(
 sys.stdout = sys.stderr = open(os.path.join(H, f"result_fixes{TAG}.txt"), "w", encoding="utf-8", buffering=1)
 faulthandler.dump_traceback_later(100, exit=True, file=sys.stdout)      # חלון שלא נסגר לא תוקע את הבדיקה
 STATE = os.path.join(H, f"phone_state{TAG}.txt"); os.environ["FAKE_STATE"] = STATE
-import main
+import main; main.BTPhoneApp._in_sight = lambda s: False      # החלונית נבדקת כאילו החלון הראשי סגור
 fake = [sys.executable, os.path.join(H, "fake_bridge.py")]
 main.CONTACTS_PATH = os.path.join(H, f"contacts_fixes{TAG}.json"); main.SETTINGS_PATH = os.path.join(H, f"settings_fixes{TAG}.json")
 for p in (main.CONTACTS_PATH, main.SETTINGS_PATH):
@@ -132,7 +132,7 @@ def second_call_is_answered_swapped_and_resumed():
     assert len(app._book.calls(MAC)) == n, "שיחה שבהמתנה נרשמה כאילו הסתיימה"; assert "החלף" in app._btn_answer.cget("text")
     app._answer(); pump(lambda: on("031234567", "Talking") and app._other and app._other["number"] == "0501111111", 3); rest(.3)
     app._answer(); pump(lambda: on("0501111111", "Talking"), 3); app._hangup(); pump(lambda: on("031234567", "Held"), 3); pump(lambda: P.info[5] == "back", 3); assert "חזור" in app._btn_answer.cget("text")
-    press("answer"); pump(lambda: on("031234567", "Talking"), 3); assert P.info[5] == ""; end(); assert app._btn_answer.cget("text") == "✔ ענה"
+    press("answer"); pump(lambda: on("031234567", "Talking"), 3); assert P.info[5] == ""; end(); assert app._btn_answer.cget("text") == "ענה"
     got = [(c["number"], c["kind"]) for c in app._book.calls(MAC)[:len(app._book.calls(MAC)) - n]]; assert got == [("031234567", "DIALED"), ("0501111111", "RECEIVED")], got; app.deiconify(); rest()
 
 @check
@@ -147,7 +147,7 @@ def failed_switch_is_told_and_keeps_both():
 def comes_back(gone):
     """הטלפון נעלם באמצע, נשאר רחוק זמן מה, וחוזר. טלפון מוכר אחד בלבד."""
     fresh(); app._settings["phones"] = [MAC]; app._auto = True; phone(gone); ph.win.send("lost"); pump(lambda: not ph.connected, 4); rest(2.5); assert not ph.connected and not boxes, boxes
-    phone(); pump(lambda: ph.connected and "● מחובר" in app._lbl_status.cget("text"), 5); rest(.2); app._dial_buf.set("031234567"); app._dial(); pump(lambda: app._call and app._call["status"] == "Talking"); end()
+    phone(); pump(lambda: ph.connected and "מחובר:" in app._lbl_status.cget("text"), 5); rest(.2); app._dial_buf.set("031234567"); app._dial(); pump(lambda: app._call and app._call["status"] == "Talking"); end()
 
 @check
 def reconnects_when_the_phone_returns(): comes_back("away")
@@ -162,7 +162,7 @@ def reconnects_when_a_search_was_never_answered(): comes_back("mute")
 
 @check
 def short_loss_does_not_restart_the_connection():
-    fresh(); app._auto = True; app._settings["phones"] = [MAC]; p = ph.win._proc; ph.win.send("lost"); pump(lambda: "נותק" in app._lbl_status.cget("text")); ph.win.send("back"); pump(lambda: "● מחובר" in app._lbl_status.cget("text")); rest(1); assert ph.connected and ph.win._proc is p
+    fresh(); app._auto = True; app._settings["phones"] = [MAC]; p = ph.win._proc; ph.win.send("lost"); pump(lambda: "נותק" in app._lbl_status.cget("text")); ph.win.send("back"); pump(lambda: "מחובר:" in app._lbl_status.cget("text")); rest(1); assert ph.connected and ph.win._proc is p
 
 @check
 def disconnect_button_is_respected():
@@ -251,7 +251,7 @@ def what_happens_to_the_keys_after_hanging_up_is_a_setting():
 SCREEN = lambda b: app._eq.put(("popup", b))
 on = lambda num, st: app._call and (app._call["number"], app._call["status"]) == (num, st)
 def two_calls():
-    app._book.add(MAC, "סבא", "050-1111111"); talk(); app._popup.typed; assert app._btn_dial_call.cget("text") == "📞 שיחה נוספת"; app._btn_dial_call.invoke(); [app._key_press(c) for c in "0501111111"]; assert app._btn_dial_call.cget("text") == "📞 חייג"; app._btn_dial_call.invoke()
+    app._book.add(MAC, "סבא", "050-1111111"); talk(); app._popup.typed; assert app._btn_dial_call.cget("text") == "שיחה נוספת"; app._btn_dial_call.invoke(); [app._key_press(c) for c in "0501111111"]; assert app._btn_dial_call.cget("text") == "חייג"; app._btn_dial_call.invoke()
     pump(lambda: on("0501111111", "Talking") and app._other and app._other["state"] == "held", 3); rest(.1)
 
 @check
@@ -425,7 +425,7 @@ def paired_but_no_calls_is_not_connected():
     fresh(); app._settings["phones"] = [MAC]; app._auto = True; waits = main.AUTO_WAIT; main.AUTO_WAIT = 50; status = lambda: app._lbl_status.cget("text"); told = lambda: app._debug_box.get("1.0", "end").count("הטלפון כאן, אבל")
     try:
         before = told(); phone("nocalls"); ph.win.send("lost"); ph.win.send("release"); pump(lambda: not ph.connected, 4); app._auto_fails = 0; pump(lambda: app._auto_fails >= 5, 10)
-        assert status() == "● הטלפון לא מתחבר לשיחות" and not ph.connected and told() == before + 1, (status(), told(), before)
+        assert status() == "הטלפון לא מתחבר לשיחות" and not ph.connected and told() == before + 1, (status(), told(), before)
         app._auto = False; app._connect(app._devices[0]); pump(lambda: app._fail_win, 5); rest(); w = app._fail_win; assert not ph.connected
         labels = [c for c in w.winfo_children() if c.winfo_ismapped()]; assert labels, "החלון ריק"
         assert all(c.winfo_rooty() + c.winfo_height() <= w.winfo_rooty() + w.winfo_height() for c in labels), "נחתך"

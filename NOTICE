@@ -16,3 +16,5 @@ must keep this credit to @YAHBDK (Apache License 2.0, section 4).
 - app/install.py, app/setup_bridge.py, app/tray.py, app/popup.py, app/bridge/AppxManifest.xml, tools/version.txt:
   the name and identifiers, so both programs can be installed side by side.
 - build.bat, tools/build.sh, .github/*, tests/*: build and tests of the new parts.
+- app/look.py: new. app/main.py, app/popup.py, app/calls_view.py, app/suggest.py, app/fax_view.py, app/web/*, app.ico: new design.
+  The credit is shown in Settings, under About.

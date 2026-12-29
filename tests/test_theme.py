@@ -63,7 +63,7 @@ def weak(w, light, out):
         if r < (3 if light else 2.4): out.append((w.cget("text"), round(r, 1)))
     for c in w.winfo_children(): weak(c, light, out)
     return out
-assert app._settings["theme"] == "dark" and main.ctk.get_appearance_mode() == "Dark" and popup.BODY == (22, 29, 51)
+assert app._settings["theme"] == "dark" and main.ctk.get_appearance_mode() == "Dark" and popup.BODY[0] < 60
 app._open_options(); rest(.4); W = app._options_win; assert W.theme.get() == "כהה"
 right = max(c.winfo_rootx() + c.winfo_width() for c in W.scroll.winfo_children()); assert right <= W.winfo_rootx() + W.winfo_width() and min(c.winfo_rootx() for c in W.scroll.winfo_children()) >= W.winfo_rootx(), "ההגדרות חורגות מהחלון"
 for name, light in (("בהיר", True), ("כהה", False), ("בהיר", True)):

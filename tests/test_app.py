@@ -3,7 +3,7 @@ sys.stdout = sys.stderr = open(os.path.join(os.path.dirname(os.path.abspath(__fi
 import time, socket, threading, queue
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(H, "..", "app"))
 import phone_backend as pb
-import main
+import main; main.BTPhoneApp._in_sight = lambda s: False      # החלונית נבדקת כאילו החלון הראשי סגור
 fake = [sys.executable, os.path.join(H, "fake_bridge.py")]
 asked = []
 main.messagebox.askyesno = lambda *a: asked.append(a) or False
@@ -60,7 +60,7 @@ assert app._dial_buf.get() == ""; app._key_press("5"); assert app._dial_buf.get(
 app._toggle_mute(); pump(app, lambda: "mute: Succeeded" in app._debug_box.get("1.0", "end"))
 app.update(); time.sleep(.3); app.update()
 panel = app._btn_mute.master.master; assert panel.winfo_ismapped() and app._tab == "dial"; app._open_tab("people"); app.update()
-b2 = app._btn_import; assert b2.winfo_rooty() + b2.winfo_height() <= b2.master.winfo_rooty() + b2.master.winfo_height(), "כפתור נחתך"
+b2 = next(b for b in app._pages["people"].winfo_children() if getattr(b, "_text", "") == "חייג"); assert b2.winfo_rooty() + b2.winfo_height() <= b2.master.winfo_rooty() + b2.master.winfo_height(), "כפתור נחתך"
 assert app._tree.winfo_height() > 120, app._tree.winfo_height()
 app._open_tab("dial"); app.update(); bottom = app._btn_mute.winfo_rooty() + app._btn_mute.winfo_height()
 assert bottom <= panel.winfo_rooty() + panel.winfo_height(), "כפתורי הקול נחתכים"

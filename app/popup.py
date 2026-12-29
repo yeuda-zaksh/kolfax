@@ -19,18 +19,20 @@ u32.GetKeyboardLayout.restype = w.HKL
 log = logging.getLogger("BTPhone")
 g32 = ctypes.WinDLL("gdi32")
 W, H, PAD = 496, 128, 26        # גוף החלונית, ושוליים לצל
-BODY, EDGE, TEXT, SUB, AMBER = (22, 29, 51), (79, 142, 247), (238, 242, 251), (147, 163, 192), (245, 158, 11)
-GREEN, RED, GRAY = (34, 197, 94), (239, 68, 68), (51, 65, 95)
-LIGHT = {"BODY": (252, 253, 255), "EDGE": (37, 99, 235), "TEXT": (26, 35, 56), "SUB": (86, 101, 127), "AMBER": (180, 83, 9),
-         "GREEN": (22, 163, 74), "RED": (220, 38, 38), "GRAY": (100, 116, 148)}
+BODY, RIM, EDGE, TEXT, SUB, AMBER = (32, 33, 34), (62, 65, 66), (27, 122, 90), (236, 236, 234), (165, 167, 168), (223, 166, 72)
+GREEN, RED, GRAY = (27, 122, 90), (188, 62, 53), (72, 75, 77)
+LIGHT = {"BODY": (255, 255, 255), "RIM": (214, 214, 210), "EDGE": (11, 110, 79), "TEXT": (27, 27, 26), "SUB": (105, 105, 101), "AMBER": (143, 86, 0),
+         "GREEN": (11, 110, 79), "RED": (192, 55, 45), "GRAY": (122, 122, 118)}
 DARK = {k: globals()[k] for k in LIGHT}
-SLIDE = .45                     # שניות
+ROUND = 24                      # הפינות
+SLIDE = .3                      # שניות
 SCALE = .75                     # גודל החלונית; 1 = הגודל המקורי
 SPOTS = {"answer": 210, "hangup": 138, "mute": 66}      # מרכזי הכפתורים בציר X
 RING = {"answer": 236, "park": 174, "hangup": 112, "mute": 50}          # בזמן צלצול, כשאפשר גם לענות ולהשאיר בהמתנה
 ICONS = {"answer": "\uE717", "hangup": "\uE778", "mute": "\uE74F", "pad": "\uE75F", "rec": "\uE7C8", "stop": "\uE71A", "swap": "\uE8AB",
          "dial": "\uE717", "back": "⌫", "park": "\uE769"}
-MORE = (24, 52, 13)             # כפתור ההרחבה הקטן: מרכז ורדיוס
+MORE = (25, 40, 13)             # כפתור ההרחבה הקטן: מרכז ורדיוס
+FOLD = (25, 86, 13)             # ומתחתיו: לסגור את החלונית עד סוף השיחה
 KEYS = ("123", "456", "789", "*0#")
 ROW_H = 34                                            # שורה ברשימת ההצעות
 PANEL_W, TOOLS_H, PAD_H, GAP = 290, 104, 266, 8        # החלק הנפתח: שורת הכלים, והמקלדת מעליה
@@ -156,8 +158,8 @@ def draw_panel(keypad, typed, rec, hover="", k=1.0, extra="", adding=False, offe
 
     def box(inset):
         i = inset * k * z
-        return smooth(lambda d: d.rounded_rectangle((i, i, size[0] * z - 1 - i, size[1] * z - 1 - i), 34 * k * z - i, fill=255))
-    lay(EDGE, box(0))
+        return smooth(lambda d: d.rounded_rectangle((i, i, size[0] * z - 1 - i, size[1] * z - 1 - i), ROUND * k * z - i, fill=255))
+    lay(RIM, box(0))
     lay(BODY, box(1.6))
     spots = {t: (x, y + top, r) for t, (x, y, r) in panel_spots(keypad, extra, typed).items()}
     for color, tags in ((GRAY, [t for t in spots if t.startswith("key") or t == "back"]), (GREEN if extra == "dial" else EDGE, [extra] if extra else []), (EDGE if keypad and not adding else GRAY, ["pad"]), (RED if rec else GRAY, ["rec"])):
@@ -222,7 +224,7 @@ def draw(state, name, number, ringing, muted, second="", hover="", k=1.0, more=N
     def pill(inset):
         i = inset * k * z
         a = (box[0] * z + i, box[1] * z + i, (box[2] + 1) * z - 1 - i, (box[3] + 1) * z - 1 - i)
-        return smooth(lambda d: d.rounded_rectangle(a, (a[3] - a[1]) / 2, fill=255))
+        return smooth(lambda d: d.rounded_rectangle(a, ROUND * k * z - i, fill=255))
 
     im = Image.new("RGBA", size, (0, 0, 0, 0))
     outer = pill(0)
@@ -238,12 +240,12 @@ def draw(state, name, number, ringing, muted, second="", hover="", k=1.0, more=N
         top.putalpha(a)
         im.alpha_composite(top)
 
-    lay(EDGE, outer)
+    lay(RIM, outer)
     lay(BODY, pill(1.6))
     at = spots(ringing)
     tags = tuple(at) if ringing or second else ("hangup", "mute")
     for tag in tags:
-        color = {"answer": EDGE if second == "swap" else GREEN, "hangup": RED, "mute": RED if muted else GRAY, "park": (180, 83, 9)}[tag]
+        color = {"answer": EDGE if second == "swap" else GREEN, "hangup": RED, "mute": RED if muted else GRAY, "park": GRAY}[tag]
         if tag == hover:
             color = tuple(c + (255 - c) // 4 for c in color)
         x, y, r = (PAD + at[tag]) * k * z, (PAD + 52) * k * z, 25 * k * z
@@ -257,6 +259,9 @@ def draw(state, name, number, ringing, muted, second="", hover="", k=1.0, more=N
         x, y, r = ((PAD + MORE[0]) * k * z, (PAD + MORE[1]) * k * z, MORE[2] * k * z)
         color = tuple(c + (255 - c) // 4 for c in GRAY) if hover == "more" else GRAY
         lay(color, smooth(lambda d: d.ellipse((x - r, y - r, x + r, y + r), fill=255)))
+        fx, fy = (PAD + FOLD[0]) * k * z, (PAD + FOLD[1]) * k * z
+        lay(tuple(c + (255 - c) // 4 for c in GRAY) if hover == "fold" else GRAY, smooth(lambda d: d.ellipse((fx - r, fy - r, fx + r, fy + r), fill=255)))
+        lay((255, 255, 255), smooth(lambda d: d.line([(fx - r * .42, fy), (fx + r * .42, fy)], fill=255, width=round(r * .2))))
         s = (1 if more else -1) * r * .22
         lay((255, 255, 255), smooth(lambda d: d.line([(x - r * .45, y - s), (x, y + s), (x + r * .45, y - s)], fill=255, width=round(r * .2), joint="curve")))
     left = at[tags[0]] + 40
@@ -273,7 +278,8 @@ class CallPopup:
 
     def __init__(self, on_event):
         self.on_event = on_event
-        self.shown = False
+        self.shown = False          # יש שיחה. מקש המענה פועל לפי זה, גם כשהחלונית עצמה מוסתרת
+        self.tucked = self.folded = False       # מוסתרת: החלון הראשי פתוח, או שהמשתמש צמצם אותה
         self.info = None            # מה שמוצג: state, name, number, ringing, muted, second
         self.x = self.y = 0
         self.hover = ""
@@ -313,9 +319,19 @@ class CallPopup:
         self.shown = True
         u32.PostMessageW(self.hwnd, WM_WAKE, 0, 0)
 
+    def tuck(self, on):
+        """החלון הראשי פתוח, ואין צורך בחלונית."""
+        if on != self.tucked:
+            self.tucked = on
+            u32.PostMessageW(self.hwnd, WM_WAKE, 0, 0)
+
+    def up(self):
+        """האם החלונית אמורה להיות על המסך. שיחה שמצלצלת מופיעה גם אחרי צמצום."""
+        return self.shown and not self.tucked and (not self.folded or bool(self.info[3]) or self.info[5] == "answer")
+
     def hide(self):
         if self.shown:
-            self.shown = False
+            self.shown = self.folded = False
             u32.PostMessageW(self.hwnd, WM_WAKE, 0, 0)
 
     def close(self):
@@ -456,6 +472,10 @@ class CallPopup:
                 self._paint()
             elif msg == 0x202:
                 tag = self._hit(lp)
+                if tag == "fold" and self.shown:
+                    self.folded = True
+                    self._wake()
+                    return 0
                 if tag in ("more", "pad") and self.shown:
                     was = self.adding
                     if was:
@@ -503,6 +523,8 @@ class CallPopup:
         x, y = ctypes.c_short(lp & 0xFFFF).value / self.k - PAD, (ctypes.c_short(lp >> 16 & 0xFFFF).value - self._above()) / self.k - PAD
         if not self.info[3] and (x - MORE[0]) ** 2 + (y - MORE[1]) ** 2 <= 17 ** 2:
             return "more"
+        if not self.info[3] and (x - FOLD[0]) ** 2 + (y - FOLD[1]) ** 2 <= 17 ** 2:
+            return "fold"
         if self.open and y < 0:
             y += GAP + TOOLS_H + (PAD_H if self.keypad else 0)
             if self.offers and y < 0:
@@ -555,7 +577,8 @@ class CallPopup:
             self._shut = False
             if self.keypad:
                 self._toggle("pad")
-        if not self.shown or self.info[3]:
+        up = self.up()
+        if not up or self.info[3]:
             self._keyboard(False)
         if offers != self.offers:
             self.offers, self.mark = offers, -1
@@ -564,24 +587,24 @@ class CallPopup:
         width, height = round((W + 2 * PAD) * self.k), round((H + 2 * PAD) * self.k)
         away, home = area.left - width, area.left + round((14 - PAD) * self.k)
         entering = self._move[3] if self._move else self.visible()
-        if self.shown:
+        if up:
             if not self.visible():
                 self.x = away
             if self.info[3]:
                 self.open = self.keypad = False
             self.y = area.bottom - height - round((14 - PAD) * self.k) - self._above()
             self._paint()
-        if self.shown != entering:
+        if up != entering:
             self.frames = []
-            self._move = (self.x, home if self.shown else away, time.perf_counter(), self.shown)
-            if self.shown:
+            self._move = (self.x, home if up else away, time.perf_counter(), up)
+            if up:
                 u32.SetWindowPos(self.hwnd, w.HWND(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x40)
 
     def _paint(self):
         if not self.info:
             return
-        self._pill = draw(*self.info, hover=self.hover if self.hover in ("more", *RING) else "", k=self.k, more=self.open)
-        self._panel = draw_panel(self.keypad, self.typed, self.rec, "" if self.hover in ("more", *RING) else self.hover, self.k, self.extra, self.adding, self.offers if self.keypad else None, self.mark) if self.open else None
+        self._pill = draw(*self.info, hover=self.hover if self.hover in ("more", "fold", *RING) else "", k=self.k, more=self.open)
+        self._panel = draw_panel(self.keypad, self.typed, self.rec, "" if self.hover in ("more", "fold", *RING) else self.hover, self.k, self.extra, self.adding, self.offers if self.keypad else None, self.mark) if self.open else None
         self._compose()
 
     def _compose(self):

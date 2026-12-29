@@ -1,4 +1,4 @@
-"""דיבורית: דיבורית בלוטוס לטלפון, עם קול ברמקול ובמיקרופון של המחשב."""
+"""קול-פקס: שיחות של הטלפון דרך המחשב, ומסמכים כצלילים בתוך השיחה. מבוסס על דיבורית."""
 import collections
 import json
 import logging
@@ -23,6 +23,9 @@ from PIL import Image
 import diag
 import fax_view
 import holdmusic
+from look import (C_ACCENT, C_AMBER, C_BG, C_BORDER, C_BTN, C_BTN_HOV, C_CALL, C_CALL_HOV, C_CARD, C_END, C_END_HOV, C_FLASH, C_GREEN, C_HELD,
+                  C_HELD_HOV, C_NEW, C_PANEL, C_RED, C_SUBTEXT, C_TEXT, C_TOAST, C_TOAST_TEXT, C_YES, C_YES_HOV, FONT_BIG, FONT_DIAL, FONT_HE,
+                  FONT_LABEL, FONT_PAGE, FONT_STATUS, FONT_TITLE, Button, Status, icon, plain, rule, slim)
 import hotkey
 import install
 import recorder
@@ -65,12 +68,13 @@ CHECK_EVERY = 3600000       # פעם בשעה בודקים אם יצאה גרס�
 CHECK_AGAIN = 300000        # כשהבדיקה שבהפעלה נכשלה, למשל כי האינטרנט עוד לא עלה
 DIAL_CHECK = 6000           # כמה לחכות לשיחה אחרי ש-Windows אמר שהחיוג הצליח
 NEWS_PATH = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "whatsnew.txt")
-WIDTH, HEIGHT = 400, 648    # גודל החלון
+WIDTH, HEIGHT = 400, 620    # גודל החלון
 BIG_WIDTH, BIG_HEIGHT = 1180, 780      # ובתצוגה של מסך אחד גדול
-FAX_HEIGHT = 262            # גובה לוח המסמכים בתצוגה הגדולה
-STRIP, TECH = 42, 150       # כמה גובה מוסיפים פס הודעה והלוח הטכני
+FAX_HEIGHT = 250            # גובה לוח המסמכים בתצוגה הגדולה
+STRIP, TECH = 40, 150       # כמה גובה מוסיפים פס הודעה והלוח הטכני
 TABS = (("dial", "\uE75F", "חיוג"), ("fax", "\uE8A5", "מסמכים"), ("calls", "\uE81C", "אחרונות"), ("people", "\uE77B", "אנשי קשר"),
-        ("phone", "\uE702", "טלפון"), ("options", "\uE713", "הגדרות"))
+        ("phone", "", ""), ("options", "", ""))         # בלי שם: לא בסרגל שלמטה, אלא בשורה העליונה
+ICON_FONT = "Segoe Fluent Icons" if os.path.exists(os.path.join(os.environ.get("WINDIR", ""), "Fonts", "SegoeIcons.ttf")) else "Segoe MDL2 Assets"
 LOST_WAIT = 12000           # כמה לחכות שהטלפון יחזור לבד לפני שמתחברים אליו מחדש
 
 log = logging.getLogger("BTPhone")
@@ -137,46 +141,9 @@ def _closed_normally(fh):
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("dark-blue")
 
-# כל צבע: (בהיר, כהה). הספרייה מחליפה ביניהם לבד
-C_BG      = ("#e6ecf5", "#0c0f1a")
-C_PANEL   = ("#ffffff", "#131829")
-C_CARD    = ("#f2f5fa", "#1a2035")
-C_BORDER  = ("#c9d3e3", "#252d4a")
-C_ACCENT  = ("#2563eb", "#4f8ef7")
-C_GREEN   = ("#15803d", "#22c55e")
-C_RED     = ("#dc2626", "#ef4444")
-C_AMBER   = ("#b45309", "#f59e0b")
-C_TEXT    = ("#1a2338", "#dde3f0")
-C_SUBTEXT = ("#56657f", "#7a8ba8")
-C_BTN     = ("#dde5f1", "#1e2a45")
-C_BTN_HOV = ("#c8d5e9", "#2a3a5e")
-C_BLUE_HOV = ("#1d4ed8", "#2563eb")
-# כפתורים צבעוניים, עם כיתוב בהיר בשני המצבים
-C_YES, C_YES_HOV   = ("#15803d", "#14532d"), ("#166534", "#22c55e")
-C_CALL, C_CALL_HOV = ("#2563eb", "#1e3a5f"), ("#1d4ed8", "#4f8ef7")
-C_END, C_END_HOV   = ("#dc2626", "#7f1d1d"), ("#b91c1c", "#ef4444")
-C_HELD, C_HELD_HOV = ("#b45309", "#5b3a0a"), ("#92400e", "#7c4f0e")
-C_NEW     = ("#15803d", "#15803d")
-C_FLASH   = ("#fde7bd", "#4a3008")      # רקע מהבהב, שהכיתוב הכתום נקרא עליו
-STRONG    = (C_ACCENT, C_YES, C_CALL, C_END, C_HELD, C_NEW)
+
 THEMES    = {"כהה": "dark", "בהיר": "light"}
 VIEWS     = {"מסך אחד גדול": True, "חלון קטן": False}
-
-
-class Button(ctk.CTkButton):
-    """כפתור שצבע הכיתוב שלו מתאים לרקע, גם כשהרקע מתחלף."""
-    def __init__(self, *args, **kw):
-        kw.setdefault("text_color", self.ink(kw.get("fg_color")))
-        super().__init__(*args, **kw)
-
-    @staticmethod
-    def ink(back):
-        return ("#ffffff" if back in STRONG else C_TEXT[0], "#DCE4EE")
-
-    def configure(self, *args, **kw):
-        if "fg_color" in kw:
-            kw.setdefault("text_color", self.ink(kw["fg_color"]))
-        super().configure(*args, **kw)
 
 
 def shade(color):
@@ -199,15 +166,6 @@ def rtl(text, width, size, bold=False):
         else:
             lines[-1] = more
     return "\n".join(f"\u202b{x}\u202c" for x in lines)
-
-
-FONT_HE     = "Segoe UI"
-FONT_LABEL  = (FONT_HE, 11)
-FONT_TITLE  = (FONT_HE, 12, "bold")
-FONT_BIG    = (FONT_HE, 24, "bold")
-FONT_STATUS = (FONT_HE, 12)
-FONT_DIAL   = ("Consolas", 20)
-
 
 
 class BTPhoneApp(ctk.CTk):
@@ -350,71 +308,77 @@ class BTPhoneApp(ctk.CTk):
     # ══════════════════════════════════════ בניית ממשק ═══════════════
 
     def _build_ui(self):
-        top = ctk.CTkFrame(self, fg_color=C_PANEL, corner_radius=0)
-        top.pack(fill="x")
-        self._lbl_status = ctk.CTkLabel(top, text="● מנותק", font=FONT_STATUS, text_color=C_RED)
-        self._lbl_status.pack(side="right", padx=14, pady=(6, 0))
-        self._credit = ctk.CTkLabel(top, text=install.CREDIT, font=(FONT_HE, 11), text_color=C_SUBTEXT, cursor="hand2")
-        self._credit.pack(side="left", padx=14, pady=(6, 0))
-        self._btn_options = Button(top, text="", command=self._toggle_options, width=120, height=30, font=(FONT_HE, 13),
-                                   fg_color=C_BTN, hover_color=C_BTN_HOV, corner_radius=6)
-        self._credit.bind("<Button-1>", lambda e: webbrowser.open(updater.HOME))
+        top = ctk.CTkFrame(self, fg_color=C_BG, corner_radius=0)
+        top.pack(fill="x", padx=10, pady=(6, 2))
+        self._btn_options = Button(top, text="", pic="gear", command=self._toggle_options, width=36, height=34, font=FONT_STATUS,
+                                   fg_color="transparent", hover_color=C_BTN)
+        self._btn_options.pack(side="left")
+        who = ctk.CTkFrame(top, fg_color="transparent", cursor="hand2")         # הטלפון המחובר. לחיצה פותחת את רשימת הטלפונים
+        who.pack(side="right", padx=8)
+        dot = ctk.CTkFrame(who, width=8, height=8, corner_radius=4, fg_color=C_RED)
+        dot.pack(side="right", padx=(7, 0))
+        self._lbl_status = Status(who, dot, text="מנותק", font=FONT_STATUS, height=34)
+        self._lbl_status.pack(side="right")
+        self._phone_arrow = ctk.CTkLabel(who, text="", image=icon("down", 10, C_SUBTEXT), height=34)
+        self._phone_arrow.pack(side="right", padx=7)
+        for w in (who, dot, self._lbl_status, self._phone_arrow):
+            w.bind("<Button-1>", lambda e: self._settings["big"] or self._open_tab("dial" if self._tab == "phone" else "phone"))
 
-        bar = self._bar = ctk.CTkFrame(self, fg_color=C_PANEL, corner_radius=0)
+        bar = self._bar = ctk.CTkFrame(self, fg_color=C_BG, corner_radius=0)
         self._tab, self._tabs = "dial", {}
-        for i, (name, icon, text) in enumerate(TABS):
+        shown = [t for t in TABS if t[2]]
+        for i, (name, sign, text) in enumerate(shown):
             bar.columnconfigure(i, weight=1, uniform="tab")
             t = ctk.CTkFrame(bar, fg_color="transparent", corner_radius=0, cursor="hand2")
-            t.grid(row=0, column=len(TABS) - 1 - i, sticky="nsew")
-            a = ctk.CTkLabel(t, text=icon, font=("Segoe MDL2 Assets", 17), height=26)
-            b = ctk.CTkLabel(t, text=text, font=(FONT_HE, 12, "bold"), height=18)
-            line = ctk.CTkFrame(t, height=3, corner_radius=2)
-            a.pack(pady=(6, 0))
-            b.pack()
-            line.pack(fill="x", padx=8, pady=(4, 0))
+            t.grid(row=0, column=len(shown) - 1 - i, sticky="nsew")
+            a = ctk.CTkLabel(t, text=sign, font=(ICON_FONT, 19), height=24)
+            b = ctk.CTkLabel(t, text=text, font=(FONT_HE, 11), height=16)
+            a.pack(pady=(8, 1))
+            b.pack(pady=(0, 7))
             for w in (t, a, b):
                 w.bind("<Button-1>", lambda e, n=name: self._open_tab(n))
-            self._tabs[name] = a, b, line
-        self._under_bar = ctk.CTkFrame(self, fg_color=C_BORDER, height=1, corner_radius=0)
-        self._under_bar.pack(fill="x")
+            self._tabs[name] = a, b
+        self._under_bar = rule(self)
 
         # שני פסים שמופיעים רק כשצריך
-        kw = dict(height=32, font=(FONT_HE, 12, "bold"), corner_radius=8)
+        kw = dict(height=32, font=FONT_STATUS)
         self._btn_update = Button(self, text="", command=self._update_now, fg_color=C_NEW, hover_color=C_YES_HOV, **kw)
         self._btn_bug = Button(self, text="\u202bתקלה ב-Windows שמפריעה לשיחות. לחץ לפרטים\u202c", command=self._explain_bug,
                                fg_color=C_HELD, hover_color=C_HELD_HOV, **kw)
 
-        body = self._body = ctk.CTkFrame(self, fg_color=C_BG)
-        body.pack(fill="both", expand=True, padx=8, pady=(8, 2))
-        self._pages = {name: ctk.CTkFrame(body, fg_color=C_PANEL, corner_radius=10, border_width=1, border_color=C_BORDER) for name, *_ in TABS}
+        body = self._body = ctk.CTkFrame(self, fg_color=C_BG, corner_radius=0)
+        body.pack(fill="both", expand=True)
+        self._pages = {name: ctk.CTkFrame(body, fg_color=C_BG, corner_radius=0) for name, *_ in TABS}
         self._build_dial(self._pages["dial"])
         self._build_calls(self._pages["calls"])
         self._build_people(self._pages["people"])
         self._build_phone(self._pages["phone"])
         self._fax = fax_view.FaxPage(self, self._pages["fax"])
 
+        # הודעה קצרה שצפה מעל התוכן ונעלמת לבד
         self._notice_job = None
-        self._notice = ctk.CTkLabel(self, text="", font=FONT_LABEL, text_color=C_SUBTEXT, height=34, justify="right")
-        self._notice.pack(side="bottom", anchor="e", padx=16, pady=(0, 2), before=body)
+        self._toast = ctk.CTkFrame(self, fg_color=C_TOAST, corner_radius=8, cursor="hand2")
+        self._notice = ctk.CTkLabel(self._toast, text="", font=FONT_STATUS, text_color=C_TOAST_TEXT, justify="right")
+        self._notice.pack(padx=14, pady=8)
+        for w in (self._toast, self._notice):
+            w.bind("<Button-1>", lambda e: self._hide_notice())
 
         # לוח טכני, מוסתר. מפעילים אותו בהגדרות כשצריך לבדוק תקלה
-        bot = self._tech = ctk.CTkFrame(self, fg_color=C_PANEL, corner_radius=0,
-                           border_width=1, border_color=C_BORDER, height=TECH)
+        bot = self._tech = ctk.CTkFrame(self, fg_color=C_BG, corner_radius=0, height=TECH)
         bot.pack_propagate(False)
-
-        ctk.CTkLabel(bot, text="מה קורה בחיבור:", font=(FONT_HE, 10, "bold"),
-                     text_color=C_SUBTEXT).pack(anchor="e", padx=8, pady=(4, 0))
-
-        self._debug_box = ctk.CTkTextbox(
-            bot, font=(FONT_HE, 11), fg_color=C_CARD,
-            text_color=C_TEXT, border_width=1, border_color=C_BORDER)
-        self._debug_box.pack(fill="both", expand=True, padx=8, pady=(2, 6))
+        ctk.CTkLabel(bot, text="מה קורה בחיבור:", font=(FONT_HE, 11), text_color=C_SUBTEXT).pack(anchor="e", padx=16, pady=(4, 0))
+        self._debug_box = ctk.CTkTextbox(bot, font=(FONT_HE, 11), fg_color=C_CARD, text_color=C_TEXT, corner_radius=7)
+        self._debug_box.pack(fill="both", expand=True, padx=12, pady=(2, 8))
         self._debug_box.tag_config("rtl", justify="right")
         for name in ("calls", "options", "dial", "people", "fax"):         # שהתוכן לא יזיז את הטורים במסך הגדול
             self._pages[name].pack_propagate(False)
             self._pages[name].grid_propagate(False)
         self._arrange()
         self._show_tech()
+
+    def _hide_notice(self):
+        self._notice.configure(text="")
+        self._toast.place_forget()
 
     def _show_tech(self):
         if self._settings["show_tech"]:
@@ -426,7 +390,7 @@ class BTPhoneApp(ctk.CTk):
     def _strip(self, button, on):
         """מציג או מסתיר פס הודעה מתחת ללשוניות."""
         if on:
-            button.pack(fill="x", padx=8, pady=(8, 0), before=self._body)
+            button.pack(fill="x", padx=12, pady=(2, 6), before=self._body)
         else:
             button.pack_forget()
         self._fit()
@@ -448,32 +412,31 @@ class BTPhoneApp(ctk.CTk):
             return WIDTH, HEIGHT + self._extra, WIDTH - 20, HEIGHT + self._extra
         k = self._get_window_scaling()
         room_x, room_y = int(self.winfo_screenwidth() / k) - 20, int(self.winfo_screenheight() / k) - 90       # שורת המשימות והכותרת
-        return (min(BIG_WIDTH, room_x), min(BIG_HEIGHT + self._extra, room_y), min(1000, room_x), min(HEIGHT + self._extra, room_y))
+        return (min(BIG_WIDTH, room_x), min(BIG_HEIGHT + self._extra, room_y), min(1030, room_x), min(HEIGHT + self._extra, room_y))
 
     def _arrange(self):
         """חלון קטן עם לשוניות, או הכול יחד על מסך אחד: אחרונות, חיוג, ומימין הטלפון ואנשי הקשר."""
         big, body = self._settings["big"], self._body
         k = self._get_window_scaling()
-        for i, (weight, least) in enumerate(((1, 384), (6, 330), (4, 262)) if big else ((1, 0), (0, 0), (0, 0))):      # ההגדרות צריכות 384
+        for i, (weight, least) in enumerate(((3, 384), (4, 330), (3, 300)) if big else ((1, 0), (0, 0), (0, 0))):      # ההגדרות צריכות 384
             body.columnconfigure(i, weight=weight, minsize=round(least * k))
         body.rowconfigure(0, weight=0 if big else 1)
         body.rowconfigure(1, weight=1 if big else 0)
         body.rowconfigure(2, weight=0, minsize=round(FAX_HEIGHT * k) if big else 0)
         for page in self._pages.values():
             page.grid_forget()
-        if big:
+        if big:                     # הרווח שבין הטורים הוא הקו המפריד
             self._bar.pack_forget()
-            self._btn_options.pack(side="left", padx=(12, 0), pady=6, before=self._credit)
-            self._calls_title.pack(anchor="e", padx=12, pady=(12, 0), before=self._calls_view)
-            self._people_title.grid(row=0, column=0, columnspan=3, sticky="e")
+            self._under_bar.pack_forget()
+            self._phone_arrow.pack_forget()
         else:
-            self._bar.pack(fill="x", before=self._under_bar)
-            self._btn_options.pack_forget()
-            self._calls_title.pack_forget()
-            self._people_title.grid_forget()
+            self._bar.pack(fill="x", side="bottom", padx=6, before=self._body)
+            self._under_bar.pack(fill="x", side="bottom", before=self._body)
+            self._phone_arrow.pack(side="right", padx=7)
+        body.configure(fg_color=C_BORDER if big else C_BG)
+        body.pack_configure(pady=(4, 0) if big else 0)
         self._fax.compact(big)
-        for key in self._pad.winfo_children():
-            key.configure(height=(48 if big else 38) if key.cget("text") in "123456789*0#" else 32)
+        self._show_second()
         self._turn_page(self._tab)
         width, height, *least = self._sizes()
         self.minsize(1, 1)          # הקטן ביותר של התצוגה הקודמת לא מגביל את החדשה
@@ -518,30 +481,31 @@ class BTPhoneApp(ctk.CTk):
         if name == old:
             return
         self._turn_page(name)
+        self._toast.place_forget()          # ההודעה הייתה על מה שעשו בלשונית הקודמת
         self.focus_set()                    # שהקלדה לא תלך לשדה שכבר לא רואים
         if old == "options":
             self._close_options()
 
     def _turn_page(self, name):
         self._tab = name
-        for n, (icon, text, line) in self._tabs.items():
+        for n, (sign, text) in self._tabs.items():
             color = C_ACCENT if n == name else C_SUBTEXT
-            icon.configure(text_color=color)
+            sign.configure(text_color=color)
             text.configure(text_color=color)
-            line.configure(fg_color=C_ACCENT if n == name else C_PANEL)
+        self._btn_options.configure(text=("סגור הגדרות" if name == "options" else "הגדרות") if self._settings["big"] else "",
+                                    pic="close" if name == "options" else "gear")
         if self._settings["big"]:       # הכול מוצג, וההגדרות נפתחות במקום השיחות האחרונות
             left, other = ("options", "calls") if name == "options" else ("calls", "options")
             self._pages[other].grid_forget()
             self._body.rowconfigure(2, minsize=round(FAX_HEIGHT * self._get_window_scaling()) if left == "calls" else 0)
             if left == "calls":             # המסמכים מתחת לשיחות
-                self._pages["fax"].grid(row=2, column=0, padx=(0, 4), pady=(8, 0), sticky="nsew")
+                self._pages["fax"].grid(row=2, column=0, padx=(0, 1), pady=(1, 0), sticky="nsew")
             else:
                 self._pages["fax"].grid_forget()
-            self._pages[left].grid(row=0, column=0, rowspan=2 if left == "calls" else 3, padx=(0, 4), sticky="nsew")
-            self._pages["dial"].grid(row=0, column=1, rowspan=3, padx=4, sticky="nsew")
-            self._pages["phone"].grid(row=0, column=2, padx=(4, 0), pady=(0, 4), sticky="nsew")
-            self._pages["people"].grid(row=1, column=2, rowspan=2, padx=(4, 0), pady=(4, 0), sticky="nsew")
-            self._btn_options.configure(text="✕ סגור הגדרות" if name == "options" else "⚙ הגדרות")
+            self._pages[left].grid(row=0, column=0, rowspan=2 if left == "calls" else 3, padx=(0, 1), sticky="nsew")
+            self._pages["dial"].grid(row=0, column=1, rowspan=3, sticky="nsew")
+            self._pages["phone"].grid(row=0, column=2, padx=(1, 0), pady=(0, 1), sticky="nsew")
+            self._pages["people"].grid(row=1, column=2, rowspan=2, padx=(1, 0), sticky="nsew")
             return
         for n, page in self._pages.items():
             if n == name:
@@ -551,67 +515,85 @@ class BTPhoneApp(ctk.CTk):
 
     # ── לשונית הטלפון ──────────────────────────────────────────────
     def _build_phone(self, f):
-        f.columnconfigure((0, 1), weight=1)
+        f.columnconfigure(1, weight=1)
         f.rowconfigure(2, weight=1)
-        ctk.CTkLabel(f, text="הטלפון שלי", font=FONT_TITLE, text_color=C_ACCENT).grid(row=0, column=1, padx=12, pady=(12, 0), sticky="e")
-        self._btn_scan = Button(
-            f, text="⟳ סרוק", command=self._scan,
-            fg_color=C_ACCENT, hover_color=C_BLUE_HOV,
-            font=FONT_LABEL, height=28, width=90, corner_radius=6)
-        self._btn_scan.grid(row=0, column=0, padx=12, pady=(12, 0), sticky="w")
+        ctk.CTkLabel(f, text="הטלפון שלי", font=FONT_PAGE, text_color=C_TEXT).grid(row=0, column=1, padx=18, pady=(8, 0), sticky="e")
+        self._btn_scan = Button(f, text="חפש", pic="refresh", pic_size=14, command=self._scan, fg_color=C_BTN, hover_color=C_BTN_HOV,
+                                font=FONT_LABEL, height=30, width=84)
+        self._btn_scan.grid(row=0, column=0, padx=16, pady=(8, 0), sticky="w")
         ctk.CTkLabel(f, text="לחץ על הטלפון שלך כדי להתחבר", font=FONT_LABEL, text_color=C_SUBTEXT).grid(
-            row=1, column=0, columnspan=2, padx=12, sticky="e")
-        self._device_list = ctk.CTkScrollableFrame(
-            f, height=84, fg_color=C_CARD, border_width=1, border_color=C_BORDER, corner_radius=6)
-        self._device_list.grid(row=2, column=0, columnspan=2, padx=12, pady=4, sticky="nsew")
+            row=1, column=0, columnspan=2, padx=18, pady=(0, 4), sticky="e")
+        self._device_list = ctk.CTkScrollableFrame(f, height=84, fg_color=C_BG, corner_radius=0, scrollbar_button_color=C_BORDER)
+        self._device_list.grid(row=2, column=0, columnspan=2, padx=8, pady=2, sticky="nsew")
+        slim(self._device_list._scrollbar, self._device_list._parent_canvas)
         self._device_list._scrollbar.configure(height=0)        # אחרת פס הגלילה כופה גובה של 200
         self._fill_devices("מחפש טלפונים מצומדים…")
-        self._btn_disconnect = Button(
-            f, text="✕ נתק את הטלפון", command=self._disconnect,
-            fg_color=("#fbe3e3", "#3b1f1f"), hover_color=("#f6cccc", "#5a2020"),
-            text_color=("#a11616", "#DCE4EE"),
-            font=FONT_LABEL, height=32, corner_radius=6)
-        self._btn_disconnect.grid(row=3, column=0, columnspan=2, padx=12, pady=(2, 6), sticky="ew")
-        Button(f, text="\u202bהגדרות הקול של Windows\u202c", command=self._open_sound, fg_color=C_BTN, hover_color=C_BTN_HOV, font=FONT_LABEL,
-               height=32, corner_radius=6).grid(row=4, column=0, columnspan=2, padx=12, pady=(0, 12), sticky="ew")
+        row = ctk.CTkFrame(f, fg_color="transparent")
+        row.grid(row=3, column=0, columnspan=2, padx=13, pady=(4, 12), sticky="ew")
+        row.columnconfigure((0, 1), weight=1, uniform="b")
+        kw = dict(fg_color=C_BTN, hover_color=C_BTN_HOV, font=FONT_LABEL, height=34, width=100)
+        self._btn_disconnect = Button(row, text="נתק את הטלפון", command=self._disconnect, text_color=C_RED, **kw)
+        self._btn_disconnect.grid(row=0, column=1, padx=3, sticky="ew")
+        Button(row, text="הגדרות קול", command=self._open_sound, **kw).grid(row=0, column=0, padx=3, sticky="ew")
 
     # ── לשונית אנשי הקשר ───────────────────────────────────────────
     def _build_people(self, f):
-        f.columnconfigure((0, 1), weight=1, uniform="half")
-        f.rowconfigure(1, weight=1)
+        f.columnconfigure(2, weight=1)
+        f.rowconfigure(2, weight=1)
+        head = ctk.CTkFrame(f, fg_color="transparent")
+        head.grid(row=0, column=0, columnspan=3, padx=(12, 18), pady=(8, 0), sticky="ew")
+        self._people_title = ctk.CTkLabel(head, text="אנשי קשר", font=FONT_PAGE, text_color=C_TEXT)
+        self._people_title.pack(side="right")
+        self._btn_people = plain(head, "more", self._people_menu)
+        self._btn_people.pack(side="left")
+        plain(head, "add", self._add_contact).pack(side="left")
         row_s = ctk.CTkFrame(f, fg_color="transparent")
-        row_s.grid(row=0, column=0, columnspan=2, padx=12, pady=(10, 2), sticky="ew")
+        row_s.grid(row=1, column=0, columnspan=3, padx=16, pady=(4, 6), sticky="ew")
         row_s.columnconfigure(0, weight=1)
-        ctk.CTkLabel(row_s, text="חיפוש", font=FONT_LABEL, text_color=C_SUBTEXT).grid(row=1, column=1, padx=(8, 0))
-        self._people_title = ctk.CTkLabel(row_s, text="אנשי קשר", font=FONT_TITLE, text_color=C_ACCENT)      # רק במסך הגדול
+        box = ctk.CTkFrame(row_s, fg_color=C_CARD, corner_radius=7)
+        box.grid(row=1, column=0, sticky="ew")
+        box.columnconfigure(0, weight=1)
         self._search_var = StringVar()
         self._search_var.trace_add("write", self._filter_contacts)
-        self._search_entry = ctk.CTkEntry(
-            row_s, textvariable=self._search_var,
-            fg_color=C_CARD, border_color=C_BORDER,
-            font=(FONT_HE, 13), height=32, justify="right")
-        self._search_entry.grid(row=1, column=0, sticky="ew", pady=4)
+        self._search_entry = ctk.CTkEntry(box, textvariable=self._search_var, fg_color=C_CARD, border_width=0, text_color=C_TEXT,
+                                          font=(FONT_HE, 14), height=34, justify="right")
+        self._search_entry.grid(row=0, column=0, padx=(6, 0), pady=1, sticky="ew")
+        ctk.CTkLabel(box, text="", image=icon("search", 14, C_SUBTEXT)).grid(row=0, column=1, padx=(4, 11))
         self._group = StringVar(value=EVERYONE)         # איזו קבוצה מוצגת. הבחירה מופיעה רק כשיש קבוצות
-        self._group_menu = self._menu(row_s, [EVERYONE], EVERYONE, lambda _: self._refresh_contacts(), variable=self._group, width=100, height=32)
+        self._group_menu = self._menu(row_s, [EVERYONE], EVERYONE, lambda _: self._refresh_contacts(), variable=self._group, width=104, height=36)
 
-        box, self._tree = self._make_list(f, (("number", 105), ("name", 180)))
-        box.grid(row=1, column=0, columnspan=2, padx=12, pady=(0, 6), sticky="nsew")
+        box, self._tree = self._make_list(f, (("number", 118), ("name", 180)))
+        box.grid(row=2, column=0, columnspan=3, padx=(4, 8), sticky="nsew")
         self._tree.bind("<<TreeviewSelect>>", self._pick_contact)
         self._tree.bind("<Double-1>", self._dial_contact)
+        self._tree.bind("<Button-3>", self._people_menu)
         self._tree.bind("<Delete>", lambda e: self._delete_contact())
+        self._dial_button(f, lambda: self._selected()).grid(row=3, column=2, padx=(4, 16), pady=(8, 12), sticky="ew")
+        kw = dict(width=44, height=42, fg_color=C_BTN, hover_color=C_BTN_HOV, text="")
+        Button(f, pic="edit", command=self._edit_contact, **kw).grid(row=3, column=1, padx=4, pady=(8, 12))
+        Button(f, pic="delete", command=self._delete_contact, **kw).grid(row=3, column=0, padx=(16, 4), pady=(8, 12))
 
-        kw = dict(fg_color=C_BTN, hover_color=C_BTN_HOV, font=FONT_LABEL, height=30, corner_radius=6)
-        self._dial_button(f, lambda: self._selected()).grid(row=2, column=0, columnspan=2, padx=12, pady=(0, 6), sticky="ew")
-        bar = ctk.CTkFrame(f, fg_color="transparent")
-        bar.grid(row=3, column=0, columnspan=2, padx=10, sticky="ew")
-        for i, (text, cmd) in enumerate((("קבוצות", self._open_groups), ("מחק", self._delete_contact), ("ערוך", self._edit_contact),
-                                         ("＋ הוסף", self._add_contact))):
-            bar.columnconfigure(i, weight=1, uniform="b")
-            Button(bar, text=text, command=cmd, width=52, **kw).grid(row=0, column=i, padx=2, sticky="ew")
-        self._btn_import = Button(f, text="⟳ עדכן מהטלפון", command=self._import_phone, width=100, **kw)
-        self._btn_import.grid(row=4, column=1, padx=(3, 12), pady=(6, 12), sticky="ew")
-        Button(f, text="ייבא מקובץ", command=self._import_file, width=100, **kw
-                      ).grid(row=4, column=0, padx=(12, 3), pady=(6, 12), sticky="ew")
+    def _people_menu(self, event=None):
+        """הפעולות שלא צריך כל יום. לחיצה ימנית על שם פותחת אותן ליד העכבר."""
+        row = self._tree.identify_row(event.y) if event else ""
+        if row:
+            self._tree.selection_set(row)
+        m = Menu(self, tearoff=0, font=(FONT_HE, 10))
+        one = (("חייג", lambda: self._dial_contact(event)), ("ערוך", self._edit_contact), ("מחק", self._delete_contact)) if row else ()
+        for text, cmd in (*one, ("הוסף איש קשר", self._add_contact), ("קבוצות", self._open_groups), ("עדכן מהטלפון", self._import_phone),
+                          ("ייבא מקובץ", self._import_file)):
+            m.add_command(label=text, command=cmd)
+            if cmd == self._delete_contact:
+                m.add_separator()
+        b = self._btn_people
+        self._pop(m, event.x_root if event else b.winfo_rootx(), event.y_root if event else b.winfo_rooty() + b.winfo_height())
+
+    @staticmethod
+    def _pop(menu, x, y):
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
 
     def _dial_button(self, parent, chosen):
         """כפתור חיוג מתחת לרשימה. chosen מחזיר את השורה שנבחרה, או None."""
@@ -622,121 +604,122 @@ class BTPhoneApp(ctk.CTk):
                 return
             self._put_number(c["number"])
             self._dial()
-        return Button(parent, text="📞 חייג", command=go, fg_color=C_CALL, hover_color=C_CALL_HOV, font=(FONT_HE, 13, "bold"), height=40, corner_radius=8)
+        return Button(parent, text="חייג", pic="call", command=go, fg_color=C_CALL, hover_color=C_CALL_HOV, font=(FONT_HE, 14, "bold"), height=42)
 
     # ── לשונית החיוג, וגם מסך השיחה ────────────────────────────────
     def _build_dial(self, f):
+        """בלי שיחה: המספר, המקשים וחיוג. בשיחה: עם מי מדברים, ורק הכפתורים ששייכים למצב הנוכחי. ראה _show_second."""
         f.columnconfigure(0, weight=1)
+        f.rowconfigure(0, weight=3)
         f.rowconfigure(8, weight=1)
-        self._lbl_caller = ctk.CTkLabel(f, text="—", font=FONT_BIG, text_color=C_TEXT, height=32)
-        self._lbl_caller.grid(row=0, column=0, padx=8, pady=(10, 0))
-        self._lbl_call_state = ctk.CTkLabel(f, text="ממתין לחיבור…", font=(FONT_HE, 12), text_color=C_SUBTEXT, height=20)
+        who = self._who_box = ctk.CTkFrame(f, fg_color="transparent")
+        who.grid(row=1, column=0, sticky="ew", pady=(4, 2))
+        who.columnconfigure(0, weight=1)
+        self._lbl_caller = ctk.CTkLabel(who, text="—", font=FONT_BIG, text_color=C_TEXT, height=34)
+        self._lbl_caller.grid(row=0, column=0, padx=8)
+        self._lbl_call_state = ctk.CTkLabel(who, text="ממתין לחיבור…", font=(FONT_HE, 14), text_color=C_SUBTEXT, height=24, corner_radius=6)
         self._lbl_call_state.grid(row=1, column=0)
-        self._lbl_audio_status = ctk.CTkLabel(f, text="", font=FONT_LABEL, text_color=C_SUBTEXT, height=18, wraplength=WIDTH - 50)
-        self._lbl_audio_status.grid(row=2, column=0, pady=(0, 4))
+        self._lbl_audio_status = ctk.CTkLabel(who, text="", font=FONT_LABEL, text_color=C_SUBTEXT, height=18, wraplength=WIDTH - 50)
+        self._lbl_audio_status.grid(row=2, column=0)
 
-        line = ctk.CTkFrame(f, fg_color="transparent")
-        line.grid(row=3, column=0, padx=14, pady=(0, 6), sticky="ew")
+        line = self._dial_line = ctk.CTkFrame(f, fg_color="transparent")
+        line.grid(row=3, column=0, padx=24, pady=(0, 6), sticky="ew")
         line.columnconfigure(1, weight=1)
-        for col, text, cmd in ((0, "העתק", self._copy_number), (2, "הדבק", self._paste_number)):
-            Button(line, text=text, command=cmd, width=52, height=42, font=(FONT_HE, 12), fg_color=C_BTN, hover_color=C_BTN_HOV,
-                   corner_radius=8).grid(row=0, column=col)
-        dial_entry = self._dial_entry = ctk.CTkEntry(
-            line, textvariable=self._dial_buf,
-            font=FONT_DIAL, height=42,
-            fg_color=C_CARD, border_color=C_BORDER,
-            justify="center")
-        dial_entry.grid(row=0, column=1, padx=6, sticky="ew")
+        self._btn_erase = plain(line, "erase", self._key_back, 40, pic_size=20)
+        self._btn_erase.grid(row=0, column=0)
+        self._btn_paste = plain(line, "paste", self._paste_number, 40)
+        self._btn_paste.grid(row=0, column=2)
+        dial_entry = self._dial_entry = ctk.CTkEntry(line, textvariable=self._dial_buf, font=FONT_DIAL, height=46, fg_color=C_BG, text_color=C_TEXT,
+                                                     border_width=0, border_color=C_BG, justify="center")
+        dial_entry.grid(row=0, column=1, padx=4, sticky="ew")
+        self._dial_under = rule(line)
+        self._dial_under.grid(row=1, column=0, columnspan=3, sticky="ew")
+        self._dial_hint = ctk.CTkLabel(line, text="הקש מספר או שם", font=(FONT_HE, 17), text_color=C_SUBTEXT, cursor="xterm")
+        self._dial_hint.bind("<Button-1>", lambda e: dial_entry.focus_set())
+        self._dial_buf.trace_add("write", lambda *_: self._show_erase())
 
         pad = self._pad = ctk.CTkFrame(f, fg_color="transparent")
-        pad.grid(row=4, column=0, padx=11, sticky="ew")
+        pad.grid(row=4, column=0, padx=24, sticky="ew")
         pad.columnconfigure((0, 1, 2), weight=1, uniform="key")
         for r, row in enumerate(("123", "456", "789", "*0#")):
             for c, ch in enumerate(row):
-                Button(
-                    pad, text=ch, width=78, height=38,
-                    font=("Consolas", 18, "bold"),
-                    fg_color=C_BTN, hover_color=C_BTN_HOV,
-                    corner_radius=8,
-                    command=lambda x=ch: self._key_press(x)
-                ).grid(row=r, column=c, padx=3, pady=3, sticky="ew")
-        for col, span, text, cmd in ((0, 1, "נקה", self._clear_dial), (1, 2, "⌫ מחק", self._key_back)):
-            b = Button(
-                pad, text=text, width=78, height=32,
-                font=(FONT_HE, 12),
-                fg_color=C_BTN, hover_color=C_BTN_HOV,
-                corner_radius=8, command=cmd
-            )
-            b.grid(row=4, column=col, columnspan=span, padx=3, pady=3, sticky="ew")
-            if col == 0:
-                self._btn_clear = b
+                Button(pad, text=ch, width=78, height=50, font=(FONT_HE, 24), fg_color="transparent", hover_color=C_BTN, corner_radius=10,
+                       command=lambda x=ch: self._key_press(x)).grid(row=r, column=c, padx=3, pady=2, sticky="ew")
 
-        ctrl = ctk.CTkFrame(f, fg_color="transparent")
-        ctrl.grid(row=5, column=0, padx=11, pady=(6, 4), sticky="ew")
-        ctrl.columnconfigure((0, 1, 2), weight=1, uniform="call")
-        kw = dict(width=80, font=(FONT_HE, 13, "bold"), height=44, corner_radius=8)
-        self._btn_answer = Button(ctrl, text="✔ ענה", fg_color=C_YES, hover_color=C_YES_HOV, command=self._answer, **kw)
-        self._btn_answer.grid(row=0, column=2, padx=3, sticky="ew")
-        self._btn_dial_call = Button(ctrl, text="📞 חייג", fg_color=C_CALL, hover_color=C_CALL_HOV, command=self._dial_click, **kw)
-        self._btn_dial_call.grid(row=0, column=1, padx=3, sticky="ew")
-        self._btn_hangup = Button(ctrl, text="✕ נתק", fg_color=C_END, hover_color=C_END_HOV, command=self._hangup, **kw)
-        self._btn_hangup.grid(row=0, column=0, padx=3, sticky="ew")
-
-        aud = ctk.CTkFrame(f, fg_color="transparent")
-        aud.grid(row=6, column=0, padx=11, pady=(2, 4), sticky="ew")
-        aud.columnconfigure((0, 1), weight=1, uniform="aud")
-        kw = dict(fg_color=C_BTN, hover_color=C_BTN_HOV, font=FONT_LABEL, width=100, height=30, corner_radius=6)
-        self._btn_mute = Button(aud, text="השתק מיקרופון", command=self._toggle_mute, **kw)
-        self._btn_mute.grid(row=0, column=1, padx=3, sticky="ew")
-        self._btn_record = Button(aud, text="⏺ הקלט שיחה", command=self._toggle_record, **kw)
-        self._btn_record.grid(row=0, column=0, padx=3, sticky="ew")
-        Button(aud, text="העבר קול למחשב", command=lambda: self._phone.audio_to_pc(True), **kw).grid(row=1, column=1, padx=3, pady=(5, 0), sticky="ew")
-        Button(aud, text="העבר קול לטלפון", command=lambda: self._phone.audio_to_pc(False), **kw).grid(row=1, column=0, padx=3, pady=(5, 0), sticky="ew")
+        aud = self._aud = ctk.CTkFrame(f, fg_color="transparent")
+        aud.grid(row=5, column=0, padx=21, pady=(6, 2), sticky="ew")
+        aud.columnconfigure((0, 1, 2), weight=1, uniform="aud")
+        kw = dict(fg_color=C_BTN, hover_color=C_BTN_HOV, font=(FONT_HE, 12), width=90, height=58, compound="top")
+        self._btn_mute = Button(aud, text="השתק מיקרופון", pic="mic", command=self._toggle_mute, **kw)
+        self._btn_mute.grid(row=0, column=2, padx=3, sticky="ew")
+        self._btn_record = Button(aud, text="הקלט שיחה", pic="record", command=self._toggle_record, **kw)
+        self._btn_record.grid(row=0, column=1, padx=3, sticky="ew")
+        self._on_pc = False         # הקול של השיחה במחשב
+        self._btn_audio = Button(aud, text="העבר קול למחשב", pic="pc", command=lambda: self._phone.audio_to_pc(not self._on_pc), **kw)
+        self._btn_audio.grid(row=0, column=0, padx=3, sticky="ew")
 
         # כשיש שיחה בהמתנה: מי ממתין, וחזרה אליה
         two = self._two = ctk.CTkFrame(f, fg_color="transparent")
-        two.grid(row=7, column=0, padx=11, pady=(2, 6), sticky="ew")
+        two.grid(row=6, column=0, padx=21, pady=(4, 0), sticky="ew")
         two.columnconfigure(0, weight=1)
-        kw = dict(font=(FONT_HE, 13, "bold"), height=38, corner_radius=8, fg_color=C_HELD, hover_color=C_HELD_HOV)
-        self._btn_held = Button(two, text="", command=self._answer, **kw)
+        self._btn_held = Button(two, text="", pic="swap", command=self._answer, font=(FONT_HE, 13), height=36, fg_color=C_HELD, hover_color=C_HELD_HOV)
         self._btn_held.grid(row=0, column=0, padx=3, sticky="ew")
-        two.grid_remove()
-        # בזמן צלצול, במקום "חייג": לענות ולהשאיר את המתקשר בהמתנה
-        self._btn_park = Button(ctrl, text="בהמתנה", command=self._park, width=80, **{**kw, "height": 44})
-        self._btn_park.grid(row=0, column=1, padx=3, sticky="ew")
-        self._btn_park.grid_remove()
-        self._dial_line, self._aud = line, aud
-        self._offers = SuggestList(f, (C_PANEL, C_ACCENT, C_CARD, ("#cbdcfb", "#223560"), C_TEXT, C_SUBTEXT), self._pick_offer, self._dial)
+
+        ctrl = self._ctrl = ctk.CTkFrame(f, fg_color="transparent")
+        ctrl.grid(row=7, column=0, padx=21, pady=(8, 12), sticky="ew")
+        kw = dict(width=80, font=(FONT_HE, 15, "bold"), height=48)
+        self._btn_answer = Button(ctrl, text="ענה", pic="call", fg_color=C_YES, hover_color=C_YES_HOV, command=self._answer, **kw)
+        self._btn_park = Button(ctrl, text="בהמתנה", pic="pause", command=self._park, fg_color=C_BTN, hover_color=C_BTN_HOV, **kw)
+        self._btn_dial_call = Button(ctrl, text="חייג", pic="call", fg_color=C_CALL, hover_color=C_CALL_HOV, command=self._dial_click, **kw)
+        self._btn_clear = Button(ctrl, text="נקה", command=self._clear_dial, fg_color=C_BTN, hover_color=C_BTN_HOV, **kw)
+        self._btn_hangup = Button(ctrl, text="נתק", pic="hangup", fg_color=C_END, hover_color=C_END_HOV, command=self._hangup, **kw)
+        self._offers = SuggestList(f, (C_BG, C_BORDER, C_BG, C_BTN, C_TEXT, C_SUBTEXT), self._pick_offer, self._dial)
+        self._show_erase()
+
+    def _show_erase(self):
+        """מוחקים רק כשיש מה, ומדביקים רק כשהשדה ריק."""
+        full = bool(self._dial_buf.get())
+        (self._btn_erase.grid if full else self._btn_erase.grid_remove)()
+        (self._btn_paste.grid_remove if full else self._btn_paste.grid)()
+        if full or self._call:
+            self._dial_hint.place_forget()
+        else:
+            self._dial_hint.place(relx=.5, rely=.5, anchor="center")
+        self._dial_line.columnconfigure((0, 2), minsize=round(40 * self._get_window_scaling()))
 
     # ── לשונית השיחות האחרונות ─────────────────────────────────────
-    def _build_calls(self, calls):
-        self._calls_title = ctk.CTkLabel(calls, text="שיחות אחרונות", font=FONT_TITLE, text_color=C_ACCENT)      # רק במסך הגדול
-        self._calls_view = v = CallsView(calls, self._pick_call,
-                                     lambda: self._dial(), lambda: self._phone.call_status)
-        v.pack(fill="both", expand=True, padx=8, pady=(10, 6))
-        self._dial_button(calls, lambda: v.rows[v.selected] if v.selected is not None else None).pack(fill="x", padx=12, pady=(0, 6))
-        Button(calls, text="⟳ עדכן מהטלפון", command=lambda: self._fetch("calls"), fg_color=C_BTN, hover_color=C_BTN_HOV, font=FONT_LABEL,
-               height=30, corner_radius=6).pack(fill="x", padx=12, pady=(0, 12))
+    def _build_calls(self, f):
+        f.columnconfigure(1, weight=1)
+        f.rowconfigure(1, weight=1)
+        self._calls_title = ctk.CTkLabel(f, text="שיחות אחרונות", font=FONT_PAGE, text_color=C_TEXT)
+        self._calls_title.grid(row=0, column=0, columnspan=2, padx=18, pady=(8, 4), sticky="e")
+        self._calls_view = v = CallsView(f, self._pick_call, lambda: self._dial(), lambda: self._phone.call_status)
+        v.grid(row=1, column=0, columnspan=2, padx=(4, 8), sticky="nsew")
+        self._dial_button(f, lambda: v.rows[v.selected] if v.selected is not None else None).grid(row=2, column=1, padx=(4, 16), pady=(8, 12), sticky="ew")
+        Button(f, text="", pic="refresh", command=lambda: self._fetch("calls"), fg_color=C_BTN, hover_color=C_BTN_HOV, width=44, height=42).grid(
+            row=2, column=0, padx=(16, 4), pady=(8, 12))
 
     @staticmethod
     def _style_lists():
         st = ttk.Style()
         st.theme_use("clam")
-        st.configure("K.Treeview", background=shade(C_CARD), fieldbackground=shade(C_CARD), foreground=shade(C_TEXT),
-                     borderwidth=0, rowheight=28, font=(FONT_HE, 11))
-        st.map("K.Treeview", background=[("selected", shade(C_ACCENT))], foreground=[("selected", "white")])
+        font = tkfont.Font(family=FONT_HE, size=11)
+        st.configure("K.Treeview", background=shade(C_BG), fieldbackground=shade(C_BG), foreground=shade(C_TEXT),
+                     borderwidth=0, rowheight=round(font.metrics("linespace") * 1.85), font=(FONT_HE, 11))
+        st.map("K.Treeview", background=[("selected", shade(C_BTN))], foreground=[("selected", shade(C_TEXT))])
         st.layout("K.Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
 
     @staticmethod
     def _make_list(parent, cols):
         """רשימה מהירה גם עם אלפי שורות. העמודה הימנית היא האחרונה."""
-        box = ctk.CTkFrame(parent, fg_color=C_CARD, corner_radius=6)
+        box = ctk.CTkFrame(parent, fg_color=C_BG, corner_radius=0)
         box.rowconfigure(0, weight=1)
         box.columnconfigure(1, weight=1)
+        k = box._get_widget_scaling()
         t = ttk.Treeview(box, columns=[c for c, _ in cols], show="", style="K.Treeview", selectmode="browse")
         for c, width in cols:
-            t.column(c, width=width, minwidth=40, anchor="e", stretch=c == "name")
-        sb = ctk.CTkScrollbar(box, command=t.yview, button_color=C_BORDER)
+            t.column(c, width=round(width * k), minwidth=40, anchor="w" if c == "number" else "e", stretch=c == "name")
+        sb = slim(ctk.CTkScrollbar(box, command=t.yview, button_color=C_BORDER))
         t.configure(yscrollcommand=sb.set)
         t.grid(row=0, column=1, sticky="nsew", padx=4, pady=4)
         sb.grid(row=0, column=0, sticky="ns")
@@ -765,7 +748,7 @@ class BTPhoneApp(ctk.CTk):
                  "שים לב: המתג מאפשר ל-Windows להתקין גם תוכנות לא חתומות.")
         self._setup_text.pack(padx=20)
         Button(w, text="פתח את ההגדרה", font=(FONT_HE, 13, "bold"), height=40,
-                      fg_color=C_ACCENT, command=setup_bridge.open_developer_settings
+                      fg_color=C_YES, command=setup_bridge.open_developer_settings
                       ).pack(pady=16)
         self._wait_for_switch()
 
@@ -792,7 +775,7 @@ class BTPhoneApp(ctk.CTk):
     def _setup_finished(self, err):
         self._installed = True
         self._busy = ""
-        self._btn_scan.configure(state="normal", text="⟳ סרוק")
+        self._btn_scan.configure(state="normal", text="חפש")
         if err:
             log.error("the helper was not registered: %s", err)
             self._add_debug("✗ רכיב הקול לא נרשם ב-Windows")
@@ -808,7 +791,7 @@ class BTPhoneApp(ctk.CTk):
 
     def _scan(self):
         self._quiet_scan = False
-        self._btn_scan.configure(state="disabled", text="סורק…")
+        self._btn_scan.configure(state="disabled", text="מחפש")
         self._devices = []
         self._fill_devices("מחפש מכשירים…")
         threading.Thread(target=self._phone.scan, daemon=True).start()
@@ -822,16 +805,16 @@ class BTPhoneApp(ctk.CTk):
             ctk.CTkLabel(self._device_list, text=empty, font=(FONT_HE, 12), text_color=C_SUBTEXT, justify="right",
                          wraplength=230).pack(anchor="e", padx=4, pady=4)
         for target in self._devices:
-            row = ctk.CTkFrame(self._device_list, fg_color=C_BTN, corner_radius=6, cursor="hand2")
-            row.pack(fill="x", pady=2)
-            ctk.CTkLabel(row, text=f"\u202b{target[1]}\u202c", font=(FONT_HE, 13), text_color=C_TEXT
-                         ).pack(side="right", padx=10, pady=3)
+            row = ctk.CTkFrame(self._device_list, fg_color=C_BG, corner_radius=7, cursor="hand2")
+            row.pack(fill="x", pady=1)
+            ctk.CTkLabel(row, text=f"\u202b{target[1]}\u202c", font=(FONT_HE, 15), text_color=C_TEXT
+                         ).pack(side="right", padx=10, pady=7)
             state = ctk.CTkLabel(row, text="", font=FONT_LABEL)
             state.pack(side="left", padx=10)
             for w in (row, *row.winfo_children()):
                 w.bind("<Button-1>", lambda e, t=target: self._pick_device(t))
-                w.bind("<Enter>", lambda e, r=row: r.configure(fg_color=C_BTN_HOV))
-                w.bind("<Leave>", lambda e, r=row: r.configure(fg_color=C_BTN))
+                w.bind("<Enter>", lambda e, r=row: r.configure(fg_color=C_CARD))
+                w.bind("<Leave>", lambda e, r=row: r.configure(fg_color=C_BG))
             self._dev_rows.append((target, row, state))
         self._mark_devices()
 
@@ -842,11 +825,10 @@ class BTPhoneApp(ctk.CTk):
             if self._next == target or (self._busy in ("connect", "dial") and self._target == target):
                 text, color = "מתחבר…", C_AMBER
             elif mac and mac == self._phone.mac:
-                text, color = "\u202b● מחובר\u202c", C_GREEN
+                text, color = "מחובר", C_GREEN
             else:
                 text, color = "", C_SUBTEXT
             state.configure(text=text, text_color=color)
-            row.configure(border_width=1 if text else 0, border_color=color)
 
     def _pick_device(self, target):
         if self._busy in ("setup", "dial"):
@@ -1053,7 +1035,7 @@ class BTPhoneApp(ctk.CTk):
         ctk.CTkLabel(w, text=text, font=(FONT_HE, 13), text_color=C_TEXT,
                      justify="right", wraplength=420).pack(padx=20, pady=(20, 12))
         for label, cmd, color in (
-                ("פתח הרשאות", setup_bridge.open_phone_privacy, C_ACCENT),
+                ("פתח הרשאות", setup_bridge.open_phone_privacy, C_BTN),
                 ("נסה שוב", lambda: self._connect(self._target), C_YES),
                 ("התחבר לחיוג בלבד (הקול בטלפון)", self._dial_only, C_BTN)):
             Button(w, text=label, command=cmd, fg_color=color, height=36,
@@ -1148,7 +1130,7 @@ class BTPhoneApp(ctk.CTk):
     @staticmethod
     def _talk_text(k):
         secs = length(int(time.monotonic() - k["since"]))
-        return f"{'שומע מוזיקה, לא אותך' if k['parked'] == 'music' else 'בהמתנה, לא שומע אותך' if k['parked'] == 'held' else 'לא שומע אותך'}  {secs}" if k.get("parked") else f"● שיחה פעילה  {secs}"
+        return f"{'שומע מוזיקה, לא אותך' if k['parked'] == 'music' else 'בהמתנה, לא שומע אותך' if k['parked'] == 'held' else 'לא שומע אותך'}  {secs}" if k.get("parked") else f"שיחה פעילה  {secs}"
 
     def _answer_key(self):
         key = self._settings["answer_key"]
@@ -1207,7 +1189,8 @@ class BTPhoneApp(ctk.CTk):
 
     def _show_adding(self):
         self._btn_clear.configure(text="ביטול" if self._adding else "נקה")
-        self._dial_entry.configure(border_color=C_ACCENT if self._adding else C_BORDER)
+        color = C_ACCENT if self._adding else C_BORDER
+        self._dial_under.configure(fg_color=color, bg_color=color)
         self._show_second()
         if self._call:
             self._show_popup()
@@ -1232,9 +1215,9 @@ class BTPhoneApp(ctk.CTk):
         if not items and not is_name(text):
             self._offers.hide()
         elif self._from_pad:
-            self._offers.show(items, 2, in_=self._aud, relx=0, rely=0, relwidth=1)
+            self._offers.show(items, 2, in_=self._dial_line, relx=0, rely=0, relwidth=1, anchor="sw")
         else:
-            self._offers.show(items, in_=self._dial_line, relx=0, rely=1, y=2, relwidth=1)
+            self._offers.show(items, in_=self._dial_line, relx=0, rely=1, y=2, relwidth=1, anchor="nw")
 
     def _set_quiet(self, text):
         self._quiet_dial = True
@@ -1357,7 +1340,7 @@ class BTPhoneApp(ctk.CTk):
 
     # ── חיוג מאתרים ──
     def _from_web(self, text):
-        """לחצו בדפדפן על "דיבורית - חיוג". מחייג מיד, ואם אי אפשר - המספר מחכה בשדה."""
+        """לחצו בדפדפן על "קול-פקס - חיוג". מחייג מיד, ואם אי אפשר - המספר מחכה בשדה."""
         num = find_number(text)
         if sum(c.isdigit() for c in num) < 3:
             return
@@ -1417,7 +1400,7 @@ class BTPhoneApp(ctk.CTk):
                 b.configure(text="✔ הועתק")
             b.configure(command=do)
             return b
-        line("אחרי ההוספה, לחיצה ימנית על מספר טלפון באתר תציג \"דיבורית - חיוג\",\nולחיצה על זה תחייג. עובד ב-Chrome וב-Edge, ועושים את זה פעם אחת בכל דפדפן:", 16)
+        line("אחרי ההוספה, לחיצה ימנית על מספר טלפון באתר תציג \"קול-פקס - חיוג\",\nולחיצה על זה תחייג. עובד ב-Chrome וב-Edge, ועושים את זה פעם אחת בכל דפדפן:", 16)
         line("1. לחץ על \"העתק\", הדבק בשורת הכתובת של הדפדפן ולחץ אנטר.", 14)
         w.address = copy("chrome://extensions", "chrome://extensions")
         line("2. הפעל שם את המתג \"מצב פיתוח\" (ב-Edge הוא נקרא \"מצב מפתח\").", 12)
@@ -1426,7 +1409,7 @@ class BTPhoneApp(ctk.CTk):
         w.place_btn = copy("המקום של התיקייה במחשב", place)
         line("את התיקייה הזאת לא מוחקים: הדפדפן משתמש בה.", 6, FONT_LABEL, C_SUBTEXT)
         w.state_line = line("מחכה לדפדפן…" if self._web else "⚠ תוכנה אחרת במחשב תופסת את החיבור לדפדפן, \nולכן זה לא יעבוד עכשיו.", 14, (FONT_HE, 14, "bold"), C_SUBTEXT)
-        w.shut = Button(w, text="סגור", command=w.destroy, fg_color=C_ACCENT, font=FONT_TITLE)
+        w.shut = Button(w, text="סגור", command=w.destroy, fg_color=C_YES, hover_color=C_YES_HOV, font=FONT_TITLE, height=36)
         w.shut.pack(side="bottom", pady=(4, 14))
 
     # ── העתקה והדבקה ──
@@ -1491,7 +1474,7 @@ class BTPhoneApp(ctk.CTk):
     @staticmethod
     def _load_settings():
         d = {"phones": [], "ring_name": "צלצול 1", "announce": "off", "show_tech": False, "key_speed": "רגיל", "keep_keys": False, "theme": "dark", "big": False, "record_all": False, "answer_key": None,
-             "hold": False, "hold_name": next(iter(holdmusic.TUNES))}
+             "hold": False, "hush": True, "hold_name": next(iter(holdmusic.TUNES))}
         try:
             with open(SETTINGS_PATH, encoding="utf-8") as fh:
                 d.update(json.load(fh))
@@ -1585,7 +1568,7 @@ class BTPhoneApp(ctk.CTk):
         e = []
         for label, val in (("שם", name), ("מספר טלפון", number)):
             ctk.CTkLabel(w, text=label, font=FONT_LABEL, text_color=C_SUBTEXT).pack(anchor="e", padx=24, pady=(10, 0))
-            x = ctk.CTkEntry(w, font=(FONT_HE, 13), justify="right", fg_color=C_CARD, border_color=C_BORDER)
+            x = ctk.CTkEntry(w, font=(FONT_HE, 13), justify="right", fg_color=C_CARD, border_width=0, height=36)
             x.insert(0, val)
             x.pack(fill="x", padx=24)
             e.append(x)
@@ -1612,7 +1595,7 @@ class BTPhoneApp(ctk.CTk):
                 self._book.set_person(self._shown_mac(), name or n, n, group=group if group in groups else "", ring=ring, record=record)
                 self._refresh_contacts()
                 self._refresh_calls()
-        Button(w, text="שמור", command=ok, fg_color=C_ACCENT, font=FONT_TITLE).pack(pady=16)
+        Button(w, text="שמור", command=ok, fg_color=C_YES, hover_color=C_YES_HOV, font=FONT_TITLE, height=38).pack(pady=16)
         w.bind("<Return>", ok)
         w.bind("<Control-KeyPress>", self._shortcut)
         w.after(200, e[0].focus_set)
@@ -1622,7 +1605,7 @@ class BTPhoneApp(ctk.CTk):
     @staticmethod
     def _menu(parent, values, value, command=None, **kw):
         m = ctk.CTkOptionMenu(parent, values=values, command=command, **{**dict(font=(FONT_HE, 13), dropdown_font=(FONT_HE, 12), height=30, anchor="e",
-                              dynamic_resizing=False, fg_color=C_CARD, button_color=C_BTN, button_hover_color=C_BTN_HOV, text_color=(C_TEXT[0], "#DCE4EE")), **kw})
+                              dynamic_resizing=False, fg_color=C_CARD, button_color=C_BTN, button_hover_color=C_BTN_HOV, text_color=C_TEXT), **kw})
         m.set(value)
         return m
 
@@ -1653,7 +1636,7 @@ class BTPhoneApp(ctk.CTk):
             else:
                 m.set("הקובץ הזה לא נקרא")
         m = self._menu(row, [default], default, pick)
-        Button(row, text="▶", width=34, height=30, fg_color=C_BTN, hover_color=C_BTN_HOV, corner_radius=6,
+        Button(row, text="", pic="play", pic_size=12, width=34, height=30, fg_color=C_BTN, hover_color=C_BTN_HOV, corner_radius=6,
                command=lambda: self._ring_flash or self._ringer.try_ring(m.value)).pack(side="left", padx=(0, 6))
         m.pack(side="left", fill="x", expand=True)
         show(value)
@@ -1675,7 +1658,7 @@ class BTPhoneApp(ctk.CTk):
         w.configure(fg_color=C_PANEL)
         w.attributes("-topmost", True)
         kw = dict(fg_color=C_BTN, hover_color=C_BTN_HOV, font=FONT_LABEL, height=32, corner_radius=6)
-        entry = dict(fg_color=C_CARD, border_color=C_BORDER, font=(FONT_HE, 13), height=32, justify="right")
+        entry = dict(fg_color=C_CARD, border_width=0, font=(FONT_HE, 13), height=32, justify="right")
 
         def row(parent, text, top=8):
             r = ctk.CTkFrame(parent, fg_color="transparent")
@@ -1684,7 +1667,7 @@ class BTPhoneApp(ctk.CTk):
             return r
         r = row(w, "קבוצה חדשה", 14)
         w.name = ctk.CTkEntry(r, **entry)
-        Button(r, text="＋ הוסף", width=70, command=lambda: add(), **kw).pack(side="left", padx=(0, 6))
+        Button(r, text="הוסף", width=70, command=lambda: add(), **kw).pack(side="left", padx=(0, 6))
         w.name.pack(side="left", fill="x", expand=True)
         w.empty = ctk.CTkLabel(w, text="כתוב שם, למשל משפחה או חברים, ולחץ הוסף.", font=FONT_LABEL, text_color=C_SUBTEXT)
         w.body = None
@@ -1717,7 +1700,7 @@ class BTPhoneApp(ctk.CTk):
             g = groups[name]
             b = w.body = ctk.CTkFrame(w, fg_color="transparent")
             b.pack(fill="both", expand=True)
-            ctk.CTkFrame(b, fg_color=C_BORDER, height=1, corner_radius=0).pack(fill="x", padx=16, pady=(12, 2))
+            rule(b).pack(fill="x", padx=16, pady=(12, 2))
             r = row(b, "הקבוצה")
             Button(r, text="מחק", width=70, command=lambda: drop(name), **kw).pack(side="left", padx=(0, 6))
             w.pick = self._menu(r, [*groups], name, w.show)
@@ -2069,12 +2052,12 @@ class BTPhoneApp(ctk.CTk):
             r.pack(fill="x", padx=12, pady=(8 if i == 0 else 2, 8 if i == len(lines) - 1 else 2))
             point = re.match(r"[-•*]\s*", x)
             if point:
-                ctk.CTkLabel(r, text="●", font=(FONT_HE, 8), text_color=C_ACCENT, width=14).pack(side="right", anchor="n", padx=(6, 0))
+                ctk.CTkLabel(r, text="●", font=(FONT_HE, 6), text_color=C_SUBTEXT, width=14).pack(side="right", anchor="n", padx=(6, 0))
             lbl = ctk.CTkLabel(r, text=rtl(x[point.end():] if point else x, 310 if point else 335, 13), font=(FONT_HE, 13), text_color=C_TEXT, justify="right")
             lbl.pack(side="right", anchor="n")
             w.lines.append(lbl)
         if foot:
-            ctk.CTkLabel(w, text=rtl(foot, 365, 11), font=FONT_LABEL, text_color=C_SUBTEXT, justify="right").pack(
+            ctk.CTkLabel(w, text=rtl(foot, 365, 12), font=FONT_LABEL, text_color=C_SUBTEXT, justify="right").pack(
                 anchor="e", padx=22, pady=(10, 0))
         row = ctk.CTkFrame(w, fg_color="transparent")
         row.pack(pady=16)
@@ -2082,7 +2065,7 @@ class BTPhoneApp(ctk.CTk):
         if action:
             w.yes = Button(row, text=action[0], command=lambda: shut(action[1]), fg_color=C_YES, hover_color=C_YES_HOV, **kw)
             w.yes.pack(side="right", padx=5)
-        w.no = Button(row, text=close, command=shut, fg_color=C_BTN if action else C_ACCENT, hover_color=C_BTN_HOV if action else C_BLUE_HOV, **kw)
+        w.no = Button(row, text=close, command=shut, fg_color=C_BTN if action else C_YES, hover_color=C_BTN_HOV if action else C_YES_HOV, **kw)
         w.no.pack(side="right", padx=5)
         w.protocol("WM_DELETE_WINDOW", shut)
         w.update_idletasks()
@@ -2237,8 +2220,8 @@ class BTPhoneApp(ctk.CTk):
     def _show_record(self):
         on = self._rec_since is not None
         self._btn_record.configure(
-            text=f"⏹ עצור הקלטה  {length(int(time.monotonic() - self._rec_since))}" if on else "⏺ הקלט שיחה",
-            fg_color=C_END if on else C_BTN)
+            text=f"עצור הקלטה {length(int(time.monotonic() - self._rec_since))}" if on else "הקלט שיחה",
+            fg_color=C_END if on else C_BTN, hover_color=C_END_HOV if on else C_BTN_HOV, pic="stop" if on else "record")
 
     def _popup_mute(self):
         if self._call and self._call["status"] == "Incoming":
@@ -2263,8 +2246,8 @@ class BTPhoneApp(ctk.CTk):
     def _set_muted(self, on):
         self._muted = on
         self._btn_mute.configure(
-            text="בטל השתקה" if on else "השתק מיקרופון",
-            fg_color=C_END if on else C_BTN)
+            text="בטל השתקה" if on else "השתק מיקרופון", pic="mute" if on else "mic",
+            fg_color=C_END if on else C_BTN, hover_color=C_END_HOV if on else C_BTN_HOV)
         self._recorder.mute(on)
         if self._call:
             self._show_popup()
@@ -2288,44 +2271,64 @@ class BTPhoneApp(ctk.CTk):
         if self._options_win and self._options_win.winfo_exists():
             self._show_tab("options")
             return
-        w = self._options_win = Frame(self._pages["options"], borderwidth=0, highlightthickness=0, takefocus=0)
-        w.pack(fill="both", expand=True, padx=4, pady=6)
-        kw = dict(fg_color=C_BTN, hover_color=C_BTN_HOV, font=FONT_LABEL, height=32, corner_radius=6)
-        col = w.scroll = ctk.CTkScrollableFrame(w, fg_color=C_PANEL, bg_color=C_PANEL, corner_radius=0)
+        w = self._options_win = Frame(self._pages["options"], borderwidth=0, highlightthickness=0, takefocus=0, background=shade(C_BG))
+        w.pack(fill="both", expand=True)
+        kw = dict(fg_color=C_BTN, hover_color=C_BTN_HOV, font=FONT_STATUS, height=34)
+        col = w.scroll = ctk.CTkScrollableFrame(w, fg_color=C_BG, bg_color=C_BG, corner_radius=0, scrollbar_button_color=C_BORDER)
         col.pack(fill="both", expand=True)
         self._show_tab("options")
+        ctk.CTkLabel(col, text="הגדרות", font=FONT_PAGE, text_color=C_TEXT).pack(anchor="e", padx=12, pady=(2, 0))
 
         def choice(text, values, value, command, top):
             r = ctk.CTkFrame(col, fg_color="transparent")
             r.pack(fill="x", padx=12, pady=(top, 0))
-            ctk.CTkLabel(r, text=text, font=(FONT_HE, 13), text_color=C_TEXT).pack(side="right")
-            b = ctk.CTkSegmentedButton(r, values=values, command=command, font=(FONT_HE, 13), height=28,
-                                       selected_color=("#9dbdf8", C_ACCENT[1]), selected_hover_color=("#8bb0f5", C_BLUE_HOV[1]), text_color=(C_TEXT[0], "#DCE4EE"), unselected_color=C_BTN, unselected_hover_color=C_BTN_HOV, fg_color=C_BTN)
+            ctk.CTkLabel(r, text=text, font=FONT_STATUS, text_color=C_TEXT).pack(side="right")
+            b = ctk.CTkSegmentedButton(r, values=values, command=command, font=FONT_LABEL, height=30, corner_radius=7, border_width=2,
+                                       selected_color=("#ffffff", "#4a4d4f"), selected_hover_color=("#ffffff", "#4a4d4f"), text_color=C_TEXT,
+                                       unselected_color=C_BTN, unselected_hover_color=C_BTN_HOV, fg_color=C_BTN)
             b.pack(side="left")
             b.set(value)
             return b
 
-        def title(text, top):
-            ctk.CTkLabel(col, text=text, font=(FONT_HE, 15, "bold"), text_color=C_TEXT).pack(anchor="e", padx=12, pady=(top, 4))
+        def title(text, top=0):
+            rule(col).pack(fill="x", padx=12, pady=(18, 0))
+            ctk.CTkLabel(col, text=text, font=(FONT_HE, 14, "bold"), text_color=C_TEXT).pack(anchor="e", padx=12, pady=(10, 4))
 
         def note(text=""):
-            lbl = ctk.CTkLabel(col, text=f"\u202b{text}\u202c" if text else "", font=FONT_LABEL, text_color=C_SUBTEXT, wraplength=320, justify="right")
+            lbl = ctk.CTkLabel(col, text=rtl(text, 320, 12) if text else "", font=FONT_LABEL, text_color=C_SUBTEXT, wraplength=320, justify="right")
             lbl.pack(anchor="e", padx=12)
             return lbl
 
+        def switch(text, on, command):
+            r = ctk.CTkFrame(col, fg_color="transparent")
+            r.pack(fill="x", padx=12, pady=2)
+            b = ctk.CTkSwitch(r, text="", width=40, progress_color=C_YES, fg_color=("#c9c9c5", "#4a4d4f"), button_color=("#33332f", "#ececea"),
+                              button_hover_color=("#1b1b1a", "#ffffff"), command=command)
+            b.pack(side="left")
+            if on:
+                b.select()
+            lbl = ctk.CTkLabel(r, text=text, font=FONT_STATUS, text_color=C_TEXT)
+            lbl.pack(side="right")
+            lbl.bind("<Button-1>", lambda e: b.toggle())
+            return b
+
         w.theme = choice("מראה", [*THEMES], next((k for k, v in THEMES.items() if v == self._settings["theme"]), "כהה"), self._choose_theme, 14)
         w.view = choice("תצוגה", [*VIEWS], next(k for k, v in VIEWS.items() if v == bool(self._settings["big"])), self._choose_view, 8)
+
+        title("מסמכים")
+        w.hush = switch("להשתיק את הרמקול כשמסמך מתקבל", self._settings["hush"], self._choose_hush)
+        note("הצלילים של המסמך לא יישמעו, והתוכנה תקלוט אותם כרגיל. כשהם נגמרים הקול חוזר לבד.")
 
         title("צלצול", 8)
         w.ring = StringVar(value=self._settings["ring_name"])
         w.menu = ctk.CTkOptionMenu(col, variable=w.ring, values=[*ringer.builtin(), FROM_FILE], command=self._choose_ring,
                                    font=(FONT_HE, 13), dropdown_font=(FONT_HE, 12), fg_color=C_CARD, button_color=C_BTN,
-                                   button_hover_color=C_BTN_HOV, text_color=(C_TEXT[0], "#DCE4EE"), height=34, anchor="e", dynamic_resizing=False)
+                                   button_hover_color=C_BTN_HOV, text_color=C_TEXT, height=34, anchor="e", dynamic_resizing=False)
         w.menu.pack(fill="x", padx=12, pady=4)
         row = ctk.CTkFrame(col, fg_color="transparent")
         row.pack(fill="x", padx=8, pady=2)
-        Button(row, text="▶ השמע", command=self._ringer.try_ring, **kw).pack(side="right", expand=True, fill="x", padx=4)
-        Button(row, text="■ עצור", command=self._stop_trying, **kw).pack(side="right", expand=True, fill="x", padx=4)
+        Button(row, text="השמע", pic="play", pic_size=12, command=self._ringer.try_ring, **kw).pack(side="right", expand=True, fill="x", padx=4)
+        Button(row, text="עצור", pic="stop", pic_size=12, command=self._stop_trying, **kw).pack(side="right", expand=True, fill="x", padx=4)
         w.ring_note = note("הצליל נשמר בתוך התוכנה, גם אם תמחק את הקובץ מהמחשב.")
 
         title("הקראת שם המתקשר", 8)
@@ -2334,7 +2337,7 @@ class BTPhoneApp(ctk.CTk):
             r = ctk.CTkFrame(col, fg_color="transparent")
             r.pack(fill="x", padx=12, pady=1)
             ctk.CTkRadioButton(r, text="", variable=w.announce, value=value, command=self._choose_announce,
-                               width=24, fg_color=C_ACCENT).pack(side="right")
+                               width=24, radiobutton_width=18, radiobutton_height=18, border_width_unchecked=2, border_color=("#a9a9a5", "#6c6e6f"), fg_color=C_YES, hover_color=C_YES_HOV).pack(side="right")
             lbl = ctk.CTkLabel(r, text=text, font=(FONT_HE, 13), text_color=C_TEXT)
             lbl.pack(side="right", padx=6)
             lbl.bind("<Button-1>", lambda e, v=value: (w.announce.set(v), self._choose_announce()))
@@ -2342,15 +2345,7 @@ class BTPhoneApp(ctk.CTk):
         w.say_note = note()
 
         title("מענה עם מוזיקה בהמתנה", 14)
-        r = ctk.CTkFrame(col, fg_color="transparent")
-        r.pack(fill="x", padx=12, pady=2)
-        w.hold = ctk.CTkCheckBox(r, text="", width=24, fg_color=C_ACCENT, command=self._choose_hold)
-        w.hold.pack(side="right")
-        if self._settings["hold"]:
-            w.hold.select()
-        lbl = ctk.CTkLabel(r, text="להפעיל", font=(FONT_HE, 13), text_color=C_TEXT)
-        lbl.pack(side="right", padx=6)
-        lbl.bind("<Button-1>", lambda e: w.hold.toggle())
+        w.hold = switch("להפעיל", self._settings["hold"], self._choose_hold)
         w.hold_note = note(" ")
         w.hold_row = ctk.CTkFrame(col, fg_color="transparent", height=1)
         w.hold_row.pack(fill="x")
@@ -2381,18 +2376,10 @@ class BTPhoneApp(ctk.CTk):
         w.keep = choice("אחרי ניתוק", [*KEEP_KEYS][::-1], "להשאיר" if self._settings["keep_keys"] else "להסיר", self._choose_keep, 6)
 
         title("בדיקת תקלות", 14)
-        r = ctk.CTkFrame(col, fg_color="transparent")
-        r.pack(fill="x", padx=12, pady=2)
-        w.tech = ctk.CTkCheckBox(r, text="", width=24, fg_color=C_ACCENT, command=self._choose_tech)
-        w.tech.pack(side="right")
-        if self._settings["show_tech"]:
-            w.tech.select()
-        lbl = ctk.CTkLabel(r, text="להציג פרטים טכניים בתחתית החלון", font=(FONT_HE, 13), text_color=C_TEXT)
-        lbl.pack(side="right", padx=6)
-        lbl.bind("<Button-1>", lambda e: w.tech.toggle())
+        w.tech = switch("להציג פרטים טכניים בתחתית החלון", self._settings["show_tech"], self._choose_tech)
         Button(col, text="שמור יומן לבדיקה", command=self._save_log, **kw).pack(fill="x", padx=12, pady=(6, 2))
 
-        title("עדכונים", 14)
+        title("אודות", 14)
         feed = updater.HAVE_FEED or not getattr(sys, "frozen", False)      # בקול-פקס עוד אין מאיפה לעדכן, ולכן הכפתורים מוסתרים
         if feed:
             Button(col, text="בדוק אם יש עדכון", command=self._check_by_hand, **kw).pack(fill="x", padx=12, pady=(2, 2))
@@ -2401,6 +2388,9 @@ class BTPhoneApp(ctk.CTk):
         if feed:
             Button(col, text="חזרה לגרסה קודמת", command=self._open_versions, **kw).pack(fill="x", padx=12, pady=(4, 2))
         w.versions_note = note("")
+        self._credit = ctk.CTkLabel(col, text=install.CREDIT, font=FONT_LABEL, text_color=C_SUBTEXT, cursor="hand2")
+        self._credit.pack(anchor="e", padx=12, pady=(0, 14))
+        self._credit.bind("<Button-1>", lambda e: webbrowser.open(updater.HOME))
 
     def _close_options(self):
         if self._options_win and self._options_win.winfo_exists():
@@ -2479,8 +2469,8 @@ class BTPhoneApp(ctk.CTk):
         w.hold_note.configure(text_color=color, text=rtl(text or (
             "בזמן צלצול יופיע גם הכפתור \"בהמתנה\": השיחה נענית, והמתקשר שומע מוזיקה ולא אותך, עד שתלחץ \"חזור לשיחה\". "
             "בפעם הראשונה צריך להתקין רכיב קול קטן." if not on else
-            "✔ מוכן. הכפתור \"בהמתנה\" יופיע בכל צלצול." if self._cable else
-            "רכיב הקול עוד לא פועל, ולכן הכפתור לא מופיע. אם כבר התקנת אותו, הפעל מחדש את המחשב."), 320, 11))
+            "מוכן. הכפתור \"בהמתנה\" יופיע בכל צלצול." if self._cable else
+            "רכיב הקול עוד לא פועל, ולכן הכפתור לא מופיע. אם כבר התקנת אותו, הפעל מחדש את המחשב."), 320, 12))
         for c in w.hold_row.winfo_children():
             c.destroy()
         if not on:
@@ -2488,17 +2478,17 @@ class BTPhoneApp(ctk.CTk):
             return
         kw = dict(fg_color=C_BTN, hover_color=C_BTN_HOV, font=FONT_LABEL, height=32, corner_radius=6)
         if not self._cable:
-            w.hold_get = Button(w.hold_row, text="התקן את הרכיב", command=self._ask_cable, state="disabled" if self._cable_busy else "normal", **{**kw, "fg_color": C_ACCENT, "hover_color": C_BLUE_HOV})
+            w.hold_get = Button(w.hold_row, text="התקן את הרכיב", command=self._ask_cable, state="disabled" if self._cable_busy else "normal", **{**kw, "fg_color": C_YES, "hover_color": C_YES_HOV})
             w.hold_get.pack(fill="x", padx=12, pady=(6, 2))
             return
         w.tune = StringVar(value=self._settings["hold_name"])
         ctk.CTkOptionMenu(w.hold_row, variable=w.tune, values=[*holdmusic.TUNES, FROM_FILE], command=self._choose_tune,
                           font=(FONT_HE, 13), dropdown_font=(FONT_HE, 12), fg_color=C_CARD, button_color=C_BTN, button_hover_color=C_BTN_HOV,
-                          text_color=(C_TEXT[0], "#DCE4EE"), height=34, anchor="e", dynamic_resizing=False).pack(fill="x", padx=12, pady=4)
+                          text_color=C_TEXT, height=34, anchor="e", dynamic_resizing=False).pack(fill="x", padx=12, pady=4)
         row = ctk.CTkFrame(w.hold_row, fg_color="transparent")
         row.pack(fill="x", padx=8, pady=2)
-        Button(row, text="▶ השמע", command=self._try_tune, **kw).pack(side="right", expand=True, fill="x", padx=4)
-        Button(row, text="■ עצור", command=self._stop_trying, **kw).pack(side="right", expand=True, fill="x", padx=4)
+        Button(row, text="השמע", pic="play", pic_size=12, command=self._try_tune, **kw).pack(side="right", expand=True, fill="x", padx=4)
+        Button(row, text="עצור", pic="stop", pic_size=12, command=self._stop_trying, **kw).pack(side="right", expand=True, fill="x", padx=4)
 
     def _choose_hold(self):
         on = bool(self._options_win.hold.get())
@@ -2631,6 +2621,8 @@ class BTPhoneApp(ctk.CTk):
         _use_theme(self._settings["theme"])
         self._style_lists()
         self._calls_view.recolor()
+        if self._options_win and self._options_win.winfo_exists():
+            self._options_win.configure(background=shade(C_BG))
         if self._call and self._popup.shown:
             self._show_popup()
 
@@ -2646,6 +2638,11 @@ class BTPhoneApp(ctk.CTk):
     def _choose_keep(self, name):
         self._settings["keep_keys"] = KEEP_KEYS[name]
         self._save_settings()
+
+    def _choose_hush(self):
+        self._settings["hush"] = bool(self._options_win.hush.get())
+        self._save_settings()
+        self._fax.hush()
 
     def _choose_tech(self):
         self._settings["show_tech"] = bool(self._options_win.tech.get())
@@ -2678,12 +2675,13 @@ class BTPhoneApp(ctk.CTk):
         self._debug_box.insert("end", f"\u202b{ts}  {text}\u202c\n", "rtl")
         self._debug_box.see("end")
         # שורה אחת קצרה למשתמש, רק כשיש מה לומר לו; פרטים בסוגריים נשארים ללוח הטכני
-        if re.match(r"[✔✗⚠]\s+[א-ת]|קורא|רגע|אפשר|מתקין", text):
-            self._notice.configure(text=rtl(re.sub(r"^[✔✗⚠]\s+| [(][^()]*[)]$", "", text), WIDTH - 45, 11),
-                                   text_color=C_AMBER if text[0] in "✗⚠" else C_SUBTEXT)
+        if re.match(r"[✔✗⚠]\s+[א-ת]|רגע|אפשר|מתקין", text) and not (self._quiet_sync and "התקבלו" in text or text.startswith("✔ מחובר")):       # זה כבר כתוב למעלה
+            self._notice.configure(text=rtl(re.sub(r"^[✔✗⚠]\s+| [(][^()]*[)]$", "", text), WIDTH - 90, 13))
+            self._toast.place(relx=.5, y=46, anchor="n")
+            self._toast.lift()
             if self._notice_job:
                 self.after_cancel(self._notice_job)
-            self._notice_job = self.after(8000, lambda: self._notice.configure(text=""))
+            self._notice_job = self.after(6000, self._hide_notice)
 
     # ── צלצול מהבהב ─────────────────────────────────────────────────
     def _start_ring(self):
@@ -2737,7 +2735,15 @@ class BTPhoneApp(ctk.CTk):
         except queue.Empty:
             pass
         finally:
+            if self._call:
+                self._popup.tuck(self._in_sight())
             self.after(25 if self._call else 80, self._poll_events)       # בזמן שיחה מגיבים מהר יותר
+
+    def _in_sight(self):
+        """החלון פתוח, ולכן אין צורך בחלונית שבצד המסך. בזמן צלצול בודקים גם שחלונות אחרים לא מכסים אותו."""
+        if self.state() not in ("normal", "zoomed"):
+            return False
+        return not (self._call["status"] == "Incoming" or self._other and self._other["state"] == "on") or tray.in_view(self.winfo_id())
 
     def report_callback_exception(self, kind, value, tb):
         log.error("window", exc_info=(kind, value, tb))
@@ -2755,7 +2761,7 @@ class BTPhoneApp(ctk.CTk):
             if not same:
                 self._fill_devices("לא נמצא טלפון עם דיבורית.\nצמד אותו בהגדרות הבלוטוס של Windows.")
             if self._installed or not self._setup_done:
-                self._btn_scan.configure(state="normal", text="⟳ סרוק")
+                self._btn_scan.configure(state="normal", text="חפש")
 
         elif event == "need_setup":
             if not self._setup_done:
@@ -2768,7 +2774,7 @@ class BTPhoneApp(ctk.CTk):
         elif event == "scan_failed":
             if self._setup_done and not self._installed:
                 return
-            self._btn_scan.configure(state="normal", text="⟳ סרוק")
+            self._btn_scan.configure(state="normal", text="חפש")
             if setup_bridge.MISSING in str(data):
                 log.error("scan: %s", data)
                 self._tell_old_windows(missing=True)
@@ -2849,7 +2855,7 @@ class BTPhoneApp(ctk.CTk):
             elif self._call and self._call.get("parked"):
                 return                      # בהמתנה לא אמור להישמע קול
             text, color = {
-                "Heard": ("🔊 יש קול במחשב", C_GREEN),
+                "Heard": ("יש קול במחשב", C_GREEN),
                 "NotOnSpeaker": ("⚠ הקול הגיע מהטלפון אבל לא לרמקול. בדוק איזה רמקול נבחר ב-Windows", C_AMBER),
             }.get(data, ("⚠ עדיין לא נשמע קול מהטלפון", C_AMBER))
             self._lbl_audio_status.configure(text=text, text_color=color)
@@ -2994,11 +3000,12 @@ class BTPhoneApp(ctk.CTk):
         self._lbl_caller.configure(text="—")
         self._lbl_audio_status.configure(text="")
         self._muted = False
-        self._btn_mute.configure(text="השתק מיקרופון", fg_color=C_BTN)
+        self._btn_mute.configure(text="השתק מיקרופון", fg_color=C_BTN, hover_color=C_BTN_HOV, pic="mic")
         self._popup.hide()
         adding, self._adding, self._kept = self._adding, False, ""
         if self._call:
             k, text = self._call, self._dial_buf.get()
+            self._toast.place_forget()
             self._call = None               # קודם מסיימים, ורק אחר כך רושמים
             talked = k["talked"] or not k["incoming"]
             if adding:                      # השיחה נגמרה באמצע הקשת מספר: הוא נשאר, ואפשר לחייג אליו
@@ -3026,9 +3033,9 @@ class BTPhoneApp(ctk.CTk):
         if status != "Incoming":
             self._stop_ring()
         text, color = {
-            "Incoming": ("📞 שיחה נכנסת", C_AMBER),
+            "Incoming": ("שיחה נכנסת", C_AMBER),
             "Dialing": ("מחייג…", C_ACCENT),
-            "Talking": ("● שיחה פעילה", C_GREEN),
+            "Talking": ("שיחה פעילה", C_GREEN),
             "Held": ("בהמתנה", C_AMBER)}.get(status, (status, C_TEXT))
         if not self._call:
             came = "Incoming" in (status, c.get("direction")) or self._answered == norm(number)     # Windows לא תמיד אומר את הכיוון
@@ -3059,9 +3066,9 @@ class BTPhoneApp(ctk.CTk):
         self._show_second()
         self._lbl_call_state.configure(text_color=color)
         self._show_state(k)
-        self._lbl_audio_status.configure(
-            text={"LocalDevice": "🔊 הקול במחשב", "RemoteDevice": "📱 הקול בטלפון"}
-            .get(c.get("audio"), ""), text_color=C_SUBTEXT)
+        self._on_pc = c.get("audio") == "LocalDevice"
+        self._btn_audio.configure(text="העבר קול לטלפון" if self._on_pc else "העבר קול למחשב", pic="phone" if self._on_pc else "pc")
+        self._lbl_audio_status.configure(text={"LocalDevice": "הקול במחשב", "RemoteDevice": "הקול בטלפון"}.get(c.get("audio"), ""), text_color=C_SUBTEXT)
         if status == "Incoming" and not self._ring_flash:
             self._start_ring()
         elif status == "Incoming" and not self._ring_muted and self._ringer.text \
@@ -3104,7 +3111,9 @@ class BTPhoneApp(ctk.CTk):
 
     def _show_second(self):
         """הכפתורים בחלון הראשי, לפי מה שהם יעשו עכשיו."""
-        self._btn_dial_call.configure(text="📞 שיחה נוספת" if self._can_add() and not self._adding else "📞 חייג")
+        more = self._can_add() and not self._adding
+        self._btn_dial_call.configure(text="שיחה נוספת" if more else "חייג", pic="add" if more else "call",
+                                      fg_color=C_BTN if more else C_CALL, hover_color=C_BTN_HOV if more else C_CALL_HOV)
         if self._other and self._other["state"] == "held":
             who = self._who(self._other["number"])
             self._btn_held.configure(text=f"\u202b{'חזור אל' if self._phone.can_switch else 'בהמתנה:'} {who[:17] + '…' if len(who) > 18 else who}\u202c")
@@ -3112,13 +3121,26 @@ class BTPhoneApp(ctk.CTk):
         else:
             self._two.grid_remove()
         state = self._other["state"] if self._other else "Held" if self._call and self._call.get("parked") else self._call["status"] if self._call else ""
-        if self._can_park() and not self._other:
-            self._btn_dial_call.grid_remove()
-            self._btn_park.grid()
-        else:
-            self._btn_park.grid_remove()
-            self._btn_dial_call.grid()
-        self._btn_answer.configure(text={"on": "✔ ענה לממתינה", "held": "⇄ החלף שיחה" if self._phone.can_switch else "⇄ כבר הוחלף", "Held": "↩ חזור לשיחה"}.get(state, "✔ ענה"))
+        self._btn_answer.configure(text={"on": "ענה לממתינה", "held": "החלף שיחה" if self._phone.can_switch else "כבר הוחלף", "Held": "חזור לשיחה"}.get(state, "ענה"),
+                                   pic="back" if state == "Held" else "call")
+        # רק מה שאפשר לעשות עכשיו, מימין לשמאל
+        B = self._btn_answer, self._btn_park, self._btn_dial_call, self._btn_clear, self._btn_hangup
+        want = [self._btn_dial_call] if not self._call else [self._btn_dial_call, self._btn_clear, self._btn_hangup] if self._adding else [
+            *([self._btn_answer] if state in ("Incoming", "Held", "on") else ()), *([self._btn_park] if self._can_park() and not self._other else ()),
+            *([self._btn_dial_call] if more and state == "Talking" else ()), self._btn_hangup]
+        if want != [b for b in B if b.winfo_manager()] :
+            for b in B:
+                b.pack_forget()
+            for b in want:
+                b.pack(side="right", expand=True, fill="x", padx=3)
+        self._show_erase()
+        busy = bool(self._call)
+        for w in (self._who_box, self._aud):
+            (w.grid if busy else w.grid_remove)()
+        tall = 50 if not busy else 38 if self._two.winfo_manager() or self._settings["big"] else 42
+        if self._pad.winfo_children()[0].cget("height") != tall:
+            for key in self._pad.winfo_children():
+                key.configure(height=tall)
 
     def _who(self, number):
         return self._book.find(number, self._phone.mac) or number or "מספר חסוי"
@@ -3149,6 +3171,7 @@ class BTPhoneApp(ctk.CTk):
                 name, number = name or number, "שומע מוזיקה, לא אותך" if k["parked"] == "music" else "לא שומע אותך"
         if k.get("parked") and not other:
             text = f"בהמתנה  {length(int(time.monotonic() - k['since']))}"
+        self._popup.tuck(self._in_sight())
         self._popup.show(text, name, number, "park" if self._can_park() else k["status"] == "Incoming",
                          self._ring_muted if k["status"] == "Incoming" else self._muted,
                          f"● {length(int(time.monotonic() - self._rec_since))}" if self._rec_since else "", second,
@@ -3172,7 +3195,7 @@ class BTPhoneApp(ctk.CTk):
         """עם מי מדברים, מצב השיחה, ומה שהוקש לפני שענו."""
         joined = self._other and self._other["state"] == "joined"
         who = "שיחת ועידה" if joined else k["name"] or k["number"] or "מספר חסוי"
-        size = next((n for n in (24, 20, 17) if wide(who, n, True) < WIDTH - 50), 15)
+        size = next((n for n in (24, 20, 17) if wide(who, n, True) < (290 if self._settings["big"] else WIDTH - 50)), 15)
         self._lbl_caller.configure(text=who if len(who) < 46 else who[:45] + "…", font=(FONT_HE, size, "bold"))
         keys = f"   הוקש: \u202a{k['typed'][-16:]}\u202c" if k["typed"] and k["status"] == "Dialing" else ""
         self._lbl_call_state.configure(text=f"\u202b{k['text']}   {self._both() if joined else k['number'] if k['name'] else ''}{keys}\u202c")
@@ -3216,7 +3239,7 @@ def _use_theme(theme=None):
 
 
 def _wizard(title, height):
-    """חלון ההתקנה וההסרה: אייקון, שם ויוצר למעלה, ומתחת מה שמוסיפים."""
+    """חלון ההתקנה וההסרה: אייקון ושם למעלה, ומתחת מה שמוסיפים."""
     _use_theme()
     root = ctk.CTk()
     root.title(title)
@@ -3224,10 +3247,9 @@ def _wizard(title, height):
     root.resizable(False, False)
     root.configure(fg_color=C_PANEL)
     root.iconbitmap(ICON_PATH)
-    root.pic = ctk.CTkImage(Image.open(os.path.join(os.path.dirname(ICON_PATH), "logo.png")), size=(84, 84))
+    root.pic = ctk.CTkImage(Image.open(ICON_PATH), size=(64, 64))
     ctk.CTkLabel(root, text="", image=root.pic).pack(pady=(22, 6))
     ctk.CTkLabel(root, text=APP_TITLE, font=(FONT_HE, 26, "bold"), text_color=C_TEXT).pack()
-    ctk.CTkLabel(root, text=install.CREDIT, font=(FONT_HE, 13, "bold"), text_color=C_ACCENT).pack()
     root.info = ctk.CTkLabel(root, text="", font=(FONT_HE, 13), text_color=C_TEXT, wraplength=400, justify="right")
     root.info.pack(padx=24, pady=(12, 6), anchor="e")
     root.say = lambda text: root.info.configure(text=f"\u202b{text}\u202c")
@@ -3241,7 +3263,7 @@ def _wizard(title, height):
         var = BooleanVar(root, value)
         r = ctk.CTkFrame(root.box, fg_color="transparent")
         r.pack(fill="x", pady=3)
-        c = ctk.CTkCheckBox(r, text="", variable=var, width=24, fg_color=C_ACCENT)
+        c = ctk.CTkCheckBox(r, text="", variable=var, width=24, checkbox_width=20, checkbox_height=20, border_width=2, fg_color=C_YES, hover_color=C_YES_HOV)
         c.pack(side="right")
         lbl = ctk.CTkLabel(r, text=f"\u202b{text}\u202c", font=(FONT_HE, 13), text_color=C_TEXT)
         lbl.pack(side="right", padx=6)
@@ -3250,7 +3272,7 @@ def _wizard(title, height):
 
     def button(text, cmd, main=False):
         b = Button(root.row, text=text, command=cmd, height=40, width=150, font=(FONT_HE, 14, "bold"),
-                          fg_color=C_ACCENT if main else C_BTN, hover_color=C_BLUE_HOV if main else C_BTN_HOV)
+                          fg_color=C_YES if main else C_BTN, hover_color=C_YES_HOV if main else C_BTN_HOV)
         b.pack(side="right", padx=6)
         return b
 

@@ -19,8 +19,8 @@ UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\KolFax"
 NAME = "קול-פקס"
 OLD_NAME = "KolFax"
 MAKER = "YAHBDK"
-LISTED = f"מבוסס על דיבורית של \u200e@{MAKER}"        # כך זה מופיע ב"אפליקציות מותקנות"
-CREDIT = f"\u202bמבוסס על דיבורית של \u202a@{MAKER}\u202c\u202c"
+LISTED = "קול-פקס"        # היצרן שמופיע ב"אפליקציות מותקנות". הקרדיט לדיבורית נמצא בהגדרות, ב-NOTICE וב-README
+CREDIT = f"\u202bמבוסס על דיבורית, תוכנה בקוד פתוח של \u202a@{MAKER}\u202c\u202c"
 # מה שהתוכנה שומרת. מוחקים רק את אלה, ורק אם המשתמש ביקש
 OWN_FILES = ("contacts.json", "contacts.json.bad", "settings.json", "ringtone.wav", "ringtone.new.wav", "ringtone.new", "crash.txt", "log.txt", "log.txt.1", "log.txt.2")
 

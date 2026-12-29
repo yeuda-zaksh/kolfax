@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "דיבורית - חיוג",
+  "name": "קול-פקס - חיוג",
   "version": "1.0",
-  "description": "חיוג למספר מתוך אתר, דרך תוכנת דיבורית שבמחשב הזה.",
+  "description": "חיוג למספר מתוך אתר, דרך תוכנת קול-פקס שבמחשב הזה.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqZXzqirCDQkzYc6lxO+D1ee8yBJZo7BIJ2mHZXjjABxBHY6bQcuZwEwmrNu+9AtBi4XHuRI3cvZDvxX2/KIjL/STNMU0nHXW/QwdOADVKcGpm1/dX7RqoYH07GC1a75ssIHzigbynyx94gIIWCOwno+/fbBvO9SawX+HzI8q/8dn8Y/hWQtBphqTKmFi6Tpmnt9rx3h8bBt4alhymW4htOxBhdJQ72ALUHMs7nSxDb2JupFLnXxKvR+zF50q3Sw9nVDWQP0i9m942NPGExvualmo133noicr2SXCuqqZZhncEKq/0DYG6v7s4POEydkQ+1SSEp1Wt4chH7tfwcYo8wIDAQAB",
   "permissions": [
     "contextMenus",

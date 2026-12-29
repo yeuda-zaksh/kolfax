@@ -38,7 +38,7 @@ def inside(w):
 def fits(): rest(.25); inside(app); app.update()
 def shown(): return {n for n, p in app._pages.items() if p.winfo_ismapped()}
 ALL = {"calls", "dial", "phone", "people", "fax"}
-make(); app.deiconify(); k = app._get_window_scaling(); small = app.winfo_width(), app.winfo_height(); assert not app._settings["big"] and shown() == {"dial"} and not app._btn_options.winfo_ismapped()
+make(); app.deiconify(); k = app._get_window_scaling(); small = app.winfo_width(), app.winfo_height(); assert not app._settings["big"] and shown() == {"dial"} and app._btn_options.cget("text") == ""
 app._open_tab("options"); rest(); app._options_win.view.set("מסך אחד גדול"); app._choose_view("מסך אחד גדול"); fits(); W, HH, *_ = app._sizes()
 assert app._load_settings()["big"] and shown() == {"options", "dial", "phone", "people"} and app._options_win.winfo_exists() and not app._bar.winfo_ismapped(), shown()
 assert abs(app.winfo_width() - W * k) <= 2 and abs(app.winfo_height() - HH * k) <= 2 and app.winfo_rootx() >= 0 and app.winfo_rootx() + app.winfo_width() <= app.winfo_screenwidth() + 2, (app.winfo_width(), app.winfo_height(), W, HH, app.winfo_rootx())
@@ -53,7 +53,7 @@ def cut(w):
             cut(c)
 for w in (O.scroll, app._pages["dial"], app._pages["people"], app._pages["phone"]): cut(w)
 app._btn_options.invoke(); fits(); print("smallest OK", app.winfo_width(), app.winfo_height())
-app._book.add(ph.mac, "סבא", "03-1234567"); app._refresh_contacts(); app._tree.selection_set(next(i for i, c in app._rows.items() if c["name"] == "סבא")); app.update(); next(b for b in app._pages["people"].winfo_children() if getattr(b, "_text", "") == "📞 חייג").invoke()
+app._book.add(ph.mac, "סבא", "03-1234567"); app._refresh_contacts(); app._tree.selection_set(next(i for i, c in app._rows.items() if c["name"] == "סבא")); app.update(); next(b for b in app._pages["people"].winfo_children() if getattr(b, "_text", "") == "חייג").invoke()
 pump(lambda: app._call and app._call["status"] == "Talking"); fits(); assert shown() == ALL and app._lbl_caller.cget("text") == "סבא"
 app._choose_view("חלון קטן"); fits(); assert shown() == {"dial"} and app._call["status"] == "Talking"; app._choose_view("מסך אחד גדול"); fits(); assert shown() == ALL and app._call["status"] == "Talking"; app._hangup(); pump(lambda: not app._call); print("switch during a call OK")
 ph.win.send("ring"); pump(lambda: P.shown); fits(); assert shown() == ALL; app._answer(); pump(lambda: app._call and app._call["status"] == "Talking"); app._hangup(); pump(lambda: not app._call); fits()

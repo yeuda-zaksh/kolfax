@@ -57,6 +57,9 @@ namespace KolFax
         // True while a transfer or test is going on, when nothing else should enter the call.
         public bool Active { get { return Sending || !Quiet || ackAt >= 0 || (lastHeard >= 0 && clock - lastHeard < 6000 * Ms); } }
 
+        // Sounds of a document are coming in now. Starts only with a packet that was read, so that speech never counts;
+        // from then on packets that are heard but not read keep it going.
+        public bool Arriving { get { return lastHeard >= 0 && clock - Math.Max(lastHeard, lastSync) < (delivered ? 2500 : 5000) * Ms; } }
         public bool Sending { get { return state != State.Idle; } }
         public bool Quiet { get { return output.Count == 0; } }
         public int CurrentProfile { get { return profile; } }

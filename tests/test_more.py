@@ -3,6 +3,7 @@ import os, sys, time
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(H, "..", "app"))
 sys.stdout = sys.stderr = open(os.path.join(H, "result_more.txt"), "w", encoding="utf-8", buffering=1)
 import main
+main.BTPhoneApp._in_sight = lambda s: False      # החלונית נבדקת כאילו החלון הראשי סגור
 fake = [sys.executable, os.path.join(H, "fake_bridge.py")]
 main.CONTACTS_PATH = os.path.join(H, "contacts_more.json"); main.SETTINGS_PATH = os.path.join(H, "settings_more.json")
 for p in (main.CONTACTS_PATH, main.SETTINGS_PATH):

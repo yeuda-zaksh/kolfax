@@ -6,15 +6,17 @@ import tkinter as tk
 from datetime import datetime, timedelta
 
 import customtkinter as ctk
+
+from look import slim
 from PIL import Image, ImageDraw, ImageTk
 
-BLUE, GREEN, ORANGE = "#3b9eff", "#22c55e", "#fb923c"
+BLUE, GREEN, ORANGE = "#9b9d9e", "#4cbd92", "#ec7168"      # נכנסת, יוצאת, לא נענתה
 # נקודות על ריבוע 24x24; הראש של החץ בנקודה האחרונה
 ARROWS = {
     "RECEIVED": (BLUE, [(19, 5), (6, 18)], [(6, 8.5), (6, 18), (15.5, 18)]),                # פנימה ולמטה
     "DIALED": (GREEN, [(5, 19), (18, 6)], [(8.5, 6), (18, 6), (18, 15.5)]),                 # החוצה ולמעלה
     "MISSED": (ORANGE, [(21, 7), (13, 16), (4, 7)], [(4, 14.5), (4, 7), (11.5, 7)])}        # יורד מימין ועולה לשמאל
-DEEP = {BLUE: "#1d6fd6", GREEN: "#15803d", ORANGE: "#b9500a"}        # אותם צבעים, על רקע בהיר
+DEEP = {BLUE: "#696965", GREEN: "#0b6e4f", ORANGE: "#bd3027"}        # אותם צבעים, על רקע בהיר
 LABELS = {"RECEIVED": "נכנסת", "DIALED": "יוצאת", "MISSED": "לא נענתה"}
 
 
@@ -60,16 +62,16 @@ def details(c):
     return " · ".join(p for p in (when(c["time"]), what) if p)
 
 
-HEAD, LINE, SUMMARY, SHOWN = 50, 25, 26, 5      # גבהים, וכמה שיחות רואים בבת אחת ברשימה הקטנה
+HEAD, LINE, SUMMARY, SHOWN = 56, 27, 28, 5      # גבהים, וכמה שיחות רואים בבת אחת ברשימה הקטנה
 
 # רקע, כיתוב, כיתוב משני, שורה שנבחרה, הרשימה הקטנה, קו מפריד, כיתוב בשורה שנבחרה
-DARK = "#1a2035", "#dde3f0", "#7a8ba8", "#223560", "#10152a", "#252d4a", "white"
-LIGHT = "#f2f5fa", "#1a2338", "#56657f", "#cbdcfb", "#e3eaf5", "#c9d3e3", "#0f1b36"
+DARK = "#1c1d1e", "#ececea", "#9b9d9e", "#2f3132", "#262829", "#2a2c2d", "#ececea"
+LIGHT = "#ffffff", "#1b1b1a", "#696965", "#eeeeec", "#f4f4f3", "#efefed", "#1b1b1a"
 
 
 class CallsView(ctk.CTkFrame):
     def __init__(self, parent, on_pick, on_dial, busy=lambda: False):
-        super().__init__(parent, fg_color=(LIGHT[0], DARK[0]), corner_radius=6)
+        super().__init__(parent, fg_color=(LIGHT[0], DARK[0]), corner_radius=0)
         self.k = self.winfo_fpixels("1i") / 96
         self.on_pick, self.on_dial, self.busy = on_pick, on_dial, busy      # busy: באמצע שיחה
         self.groups, self.rows, self.selected, self.offset = [], [], None, 0
@@ -80,7 +82,7 @@ class CallsView(ctk.CTkFrame):
         self.canvas = c = tk.Canvas(self, highlightthickness=0, width=self._px(200), height=100,
                                     yscrollincrement=1)
         c.grid(row=0, column=1, sticky="nsew", padx=4, pady=4)
-        bar = ctk.CTkScrollbar(self, command=c.yview, button_color=(LIGHT[5], DARK[5]))
+        bar = slim(ctk.CTkScrollbar(self, command=c.yview, button_color=("#e3e3e0", "#343637")))
         bar.grid(row=0, column=0, sticky="ns")
         self._bar = bar
         c.configure(yscrollcommand=self._scrolled)
@@ -253,10 +255,10 @@ class CallsView(ctk.CTkFrame):
         if row["kind"] in ARROWS:
             c.create_image(right, y + h // 2, image=self.pics[row["kind"], 22, chosen if on else bg], anchor="e")
         x, badge = right - self._px(32), self._px(34) if n > 1 else 0
-        left = self._write(x, y + self._px(16), row["name"], self.on if on else text, 15, x - badge - self._px(4))
+        left = self._write(x, y + self._px(19), row["name"], self.on if on else text, 15, x - badge - self._px(4))
         if n > 1:
-            self._write(left - self._px(6), y + self._px(16), f"({n})", self.on if on else sub, 13)
-        self._write(x, y + self._px(35), self.text(i), self.on if on else sub, 12)
+            self._write(left - self._px(6), y + self._px(19), f"({n})", self.on if on else sub, 13)
+        self._write(x, y + self._px(39), self.text(i), self.on if on else sub, 12)
 
     def _calls(self):
         """הרשימה הקטנה: סיכום, ומתחתיו השיחות."""

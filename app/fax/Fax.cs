@@ -1,5 +1,5 @@
 // Fax - שולח ומקבל מסמכים כצלילים בתוך שיחה פעילה. רץ לצד התוכנה הראשית, כמו HfpBridge.
-// פקודות בשורות ב-stdin: listen, deaf, send <נתיב>, letter <נתיב>, test, stop, quit. אירועי JSON ב-stdout.
+// פקודות בשורות ב-stdin: listen, deaf, hush <on|off>, send <נתיב>, letter <נתיב>, test, stop, quit. אירועי JSON ב-stdout.
 // listen מאזין רק לרמקול של המחשב. ערוץ הקול של הטלפון נפתח רק בזמן שליחה.
 // Fax.exe [--folder <תיקייה>] [--rehearsal]    rehearsal: חזרה בלי טלפון, ברמקול ובעוצמה נמוכה
 using System;
@@ -20,7 +20,7 @@ static class Fax
     static StreamWriter Out;
     static readonly Link link = new Link { UnpackAside = true };
     static Sound sound;
-    static bool rehearsal; static volatile bool listening; static string folder, speakersId = ""; static int way, misses;
+    static bool rehearsal; static volatile bool hush = true; static volatile bool listening; static string folder, speakersId = ""; static int way, misses;
     static DateTime notBefore, nextLook;
     static int busy;                                // 0 פנוי, 1 שליחה, 2 הקלטה, 3 בדיקה
     static volatile bool noPhone, playing, canceled; static double seconds; static DateTime began;
@@ -46,13 +46,13 @@ static class Fax
         var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
         rehearsal = Array.IndexOf(args, "--rehearsal") >= 0; int at = Array.IndexOf(args, "--folder");
         folder = at >= 0 ? args[at + 1] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "קול-פקס", "מסמכים שהתקבלו");
-        if (rehearsal) link.LocalEcho = -100000;
+        if (rehearsal) { link.LocalEcho = -100000; hush = Array.IndexOf(args, "--hush") >= 0; }
         link.Log += Note;
         link.Progress += delegate(double f, bool sending) { Emit("progress", "part", f.ToString("0.000", CultureInfo.InvariantCulture), "dir", sending ? "out" : "in", "letter", link.Letters); };
         link.SendFinished += delegate(bool ok, string why) { Finish(ok, why); };
         link.FileReceived += Save;
         link.ProbeHeard += delegate(int p, int n, int of) { Emit("probe", "speed", p, "heard", n, "of", of); };
-        link.LineHeard += KeepLine; ReadLine(); if (!rehearsal) Microphone.GiveBack(Mine("mic-muted.txt"));
+        link.LineHeard += KeepLine; ReadLine(); if (!rehearsal) Microphone.GiveBack(Mine("mic-muted.txt")); Speakers.GiveBack(Mine("speakers-muted.txt"));
         link.LetterCut += delegate(double f) { KeepLine(0); KeepTape(); Emit("cut", "part", f.ToString("0.000", CultureInfo.InvariantCulture)); };
         Emit("hello", "folder", folder);
         new Thread(Watch) { IsBackground = true }.Start();
@@ -73,6 +73,7 @@ static class Fax
         {
             case "listen": lock (State) { listening = true; notBefore = nextLook = DateTime.MinValue; } break;
             case "deaf": Deaf(); break;
+            case "hush": hush = arg != "off"; break;
             case "send": Begin(1, arg); break;
             case "letter": Begin(2, arg); break;
             case "test": Begin(3, null); break;
@@ -133,7 +134,28 @@ static class Fax
         Emit("sent", "ok", ok, "why", why, "kind", kind == 1 ? "send" : kind == 2 ? "letter" : "test", "seconds", was ? (int)(DateTime.Now - began).TotalSeconds : 0);
     }
 
-    static void Close() { if (sound != null) { Note(string.Format("closed, in={0} gaps={2} out={1}", sound.FramesIn, sound.FramesOut, sound.Gaps)); sound.Dispose(); sound = null; } }
+    // בזמן שמסמך מגיע הרמקול מושתק: הצלילים מיועדים לתוכנה, והיא שומעת אותם גם כך.
+    // אם יש מחשב שבו ההשתקה חוסמת גם אותה, מחזירים מיד ולא משתיקים שוב.
+    static bool hushed, hushFails; static float hushPeak; static DateTime hushedAt;
+    static void Hush()
+    {
+        bool want; lock (Gate) want = hush && !hushFails && sound != null && link.Arriving;
+        if (hushed && sound != null)
+        {
+            hushPeak = Math.Max(hushPeak, sound.PeakIn);
+            if (want && hushPeak < 1e-5 && DateTime.Now - hushedAt > TimeSpan.FromSeconds(1.2)) { hushFails = true; want = false; Note("speakers off: nothing is heard, giving them back"); }
+        }
+        if (want == hushed) return;
+        try
+        {
+            string file = Mine("speakers-muted.txt");
+            if (want) { hushPeak = 0; hushedAt = DateTime.Now; Speakers.Take(file); } else Speakers.GiveBack(file);
+            hushed = want; Note("speakers " + (want ? "off" : "on")); Emit("hush", "on", want);
+        }
+        catch (Exception e) { hushFails = true; Note("speakers: " + e.Message); }
+    }
+
+    static void Close() { if (sound != null) { Note(string.Format("closed, in={0} gaps={2} out={1}", sound.FramesIn, sound.FramesOut, sound.Gaps)); sound.Dispose(); sound = null; } Hush(); }
     static void Abort(string why)
     {
         Finish(false, why); lock (Gate) link.HangUp();
@@ -153,7 +175,7 @@ static class Fax
         {
             Thread.Sleep(200);
             if (awake != listening) { awake = listening; if (SetThreadExecutionState(awake ? 0x80000003 : 0x80000000) == 0) Note("stay awake: refused"); }
-            try { lock (State) Look(); } catch (Exception e) { Note("watch: " + e.Message); lock (State) notBefore = DateTime.Now.AddSeconds(2); }
+            try { lock (State) { Look(); Hush(); } } catch (Exception e) { Note("watch: " + e.Message); lock (State) notBefore = DateTime.Now.AddSeconds(2); }
         }
     }
     static void Look()

@@ -20,7 +20,7 @@ O.click(1); rest(.1); assert B.get().replace("-", "") == "0520600001" and O.open
 typ("שפיגל"); O.click(0); O.click(0); rest(.2); assert [d.replace("-", "") for d in dialed] == ["0520611112"] and not O.open, dialed
 dialed.clear(); app._busy = ""; app._dialed = ("", 0.0); typ("שפיגל י"); assert len(O.items) == 1; app._dial(); rest(.2); assert [d.replace("-", "") for d in dialed] == ["0520611112"], dialed
 dialed.clear(); app._busy = ""; app._dialed = ("", 0.0); typ("קקקק"); app._dial(); rest(.1); assert not dialed and O.open and not O.items and "לא נמצא" in O.more.cget("text"); typ(""); assert not O.open
-typ(""); [app._key_press(k) for k in "0520"]; rest(.1); assert O.open and O.place_info()["in"] == app._aud, "מהמקשים ההצעות לא מכסות את המקשים"
+typ(""); [app._key_press(k) for k in "0520"]; rest(.1); assert O.open and O.winfo_rooty() + O.winfo_height() <= app._pad.winfo_rooty(), "ההצעות מכסות את המקשים"
 app._key_press("6"); app._key_press("1"); rest(.1); assert len(O.items) == 1; app._key_back(); rest(.1); assert len(O.items) >= 2
 typ("05206"); O.step(1); O.step(1); assert O.at == 1; want = O.items[1][1]; O.step(-1); O.step(-1); assert O.at == len(O.items) - 1; O.mark(1); app._enter(type("E", (), {"widget": E})()); rest(.1); assert B.get() == want and not dialed and not O.open, (B.get(), dialed)
 typ("052"); app._click_outside(type("E", (), {"widget": app._con_tree if hasattr(app, "_con_tree") else app})()); assert not O.open

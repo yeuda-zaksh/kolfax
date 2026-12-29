@@ -36,7 +36,7 @@ def broken(): runs.append(1); raise OSError("no internet")
 U.check = broken; app = main.BTPhoneApp(); pump(lambda: len(runs) == 4); rest(1); assert len(runs) == 4, runs; app._check_now(lambda *a: runs.append(a[0])); pump(lambda: len(runs) == 6); rest(.6); assert len(runs) == 6; app.on_close()
 runs.clear(); U.check = lambda: runs.append(1); app = main.BTPhoneApp(); pump(lambda: runs); rest(1); assert len(runs) == 1, runs; app.on_close(); U.check = real_check; main.CHECK_EVERY, main.CHECK_AGAIN = 300, 300000; print("once an hour OK")
 app = main.BTPhoneApp(); tips = []; app._tray.set_tip = lambda *a: tips.append(a[-1]); B = app._btn_update; B_text = lambda: B.cget("text")
-assert "@YAHBDK" in app._credit.cget("text")
+app._open_options(); assert "@YAHBDK" in app._credit.cget("text"); app._close_options()
 pump(lambda: len(hits) >= 3); assert not B.winfo_manager() and not tips and hits[-1][1], "הכפתור מופיע בלי עדכון"
 app._open_options(); app.update(); O = app._options_win; app._check_by_hand(); pump(lambda: "החדשה ביותר" in O.update_note.cget("text"))
 publish("1.99.0"); pump(lambda: B.winfo_ismapped()); assert "1.99" in B_text() and len(tips) == 1; rest(1); assert len(tips) == 1, "ההודעה חוזרת בכל בדיקה"

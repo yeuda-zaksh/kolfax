@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: { t: [test_fax, test_app, test_units, test_line, test_more, test_view, test_window, test_theme, test_groups, test_keys, test_suggest, test_web, test_update, "test_fixes 1/2", "test_fixes 2/2", test_obex, shot] }
+      matrix: { t: [test_fax, test_app, test_units, test_line, test_more, test_view, test_window, test_theme, test_design, test_groups, test_keys, test_suggest, test_web, test_update, "test_fixes 1/2", "test_fixes 2/2", test_obex, shot] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
