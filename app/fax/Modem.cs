@@ -475,7 +475,7 @@ namespace KolFax
             foreach (var p in use) longest = Math.Max(longest, p.RefI.Length);
         }
 
-        public bool Busy { get; private set; }  // a packet has started and is still arriving
+        volatile bool busy; public bool Busy { get { return busy; } private set { busy = value; } }  // a packet has started and is still arriving
 
         public List<Packet> Push(float[] x, int n)
         {
@@ -483,7 +483,7 @@ namespace KolFax
             var b = new float[buf.Length + n];
             Array.Copy(buf, b, buf.Length); Array.Copy(x, 0, b, buf.Length, n);
             buf = b;
-            Busy = false;
+            bool arriving = false;
             while (true)
             {
                 int look = 40 * Modem.Rate / 1000;      // keep looking this far for a better match
@@ -497,12 +497,13 @@ namespace KolFax
                 if (best == null) break;
                 for (int s = at + 1; s < scan + look; s++)
                     foreach (var p in profiles) { double c = Match(p, s); if (c > top) { top = c; best = p; at = s; } }
-                if (at + best.PacketSamples + Tail > buf.Length) { Busy = true; break; }
+                if (at + best.PacketSamples + Tail > buf.Length) { arriving = true; break; }
                 var pk = Modem.Decode(best, buf, at);
                 pk.Sync = top; pk.Position = origin + at;
                 found.Add(pk);
                 scan = at + (pk.Body != null ? best.PacketSamples - 2 * best.Sps : best.RefI.Length / 2);
             }
+            Busy = arriving;
             int drop = Math.Max(0, scan - 400);
             if (drop > 0)
             {

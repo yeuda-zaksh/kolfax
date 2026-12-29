@@ -133,7 +133,7 @@ static class Fax
         Emit("sent", "ok", ok, "why", why, "kind", kind == 1 ? "send" : kind == 2 ? "letter" : "test", "seconds", was ? (int)(DateTime.Now - began).TotalSeconds : 0);
     }
 
-    static void Close() { if (sound != null) { Note(string.Format("closed, in={0} out={1}", sound.FramesIn, sound.FramesOut)); sound.Dispose(); sound = null; } }
+    static void Close() { if (sound != null) { Note(string.Format("closed, in={0} gaps={2} out={1}", sound.FramesIn, sound.FramesOut, sound.Gaps)); sound.Dispose(); sound = null; } }
     static void Abort(string why)
     {
         Finish(false, why); lock (Gate) link.HangUp();

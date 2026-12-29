@@ -36,7 +36,7 @@ namespace KolFax
         public volatile SoundDevice Output;         // set while sending
         readonly Link link; readonly object gate;
         readonly float gain;
-        Thread play, record; volatile bool stop;
+        Thread play, record, read; volatile bool stop;
         public string MicFile;                      // notes which microphones were muted, until they are given back
         public volatile string Failure;
         public Action<string> Log = delegate { };
@@ -90,7 +90,7 @@ namespace KolFax
 
         public void Start()
         {
-            play = Run(PlayLoop, "play"); record = Run(RecordLoop, "record");
+            play = Run(PlayLoop, "play"); read = Run(ReadLoop, "read"); record = Run(RecordLoop, "record");
         }
         Thread Run(Action body, string name)
         {
@@ -103,6 +103,8 @@ namespace KolFax
             stop = true;
             if (play != null) play.Join(1500);
             if (record != null) record.Join(1500);
+            lock (heardNow) Monitor.PulseAll(heardNow); if (read != null) read.Join(1500);
+            link.Behind = false;
             RecordTo(null);
         }
 
@@ -195,12 +197,25 @@ namespace KolFax
                         for (int i = 0; i < n; i++) { f[i] = s[i] / 32768f; peak = Math.Max(peak, Math.Abs(f[i])); }
                         PeakIn = peak; FramesIn += n;
                         lock (files) if (heard != null) heard.Add(s, n);
-                        lock (gate) link.Push(f, n);
+                        if ((flags & 1) != 0 && FramesIn > n) Gaps++;
+                        lock (heardNow) { heardNow.Enqueue(f); link.Behind = true; Monitor.Pulse(heardNow); }
                         Ok(r.GetNextPacketSize(out next));
                     }
                     Thread.Sleep(10);
                 }
                 c.Stop();
+            }
+        }
+
+        readonly Queue<float[]> heardNow = new Queue<float[]>();
+        public int Gaps;                            // times that Windows itself lost some of the sound
+        void ReadLoop()
+        {
+            while (true)
+            {
+                float[] f;
+                lock (heardNow) { while (heardNow.Count == 0) { link.Behind = false; if (stop) return; Monitor.Wait(heardNow, 500); } if (stop) return; f = heardNow.Dequeue(); }
+                link.Hear(f, f.Length, gate);
             }
         }
 

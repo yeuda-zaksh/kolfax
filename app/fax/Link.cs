@@ -90,10 +90,22 @@ namespace KolFax
             while (tapeLength > (taping ? TapeMost : TapeLead)) tapeLength -= tape.Dequeue().Length;
         }
 
-        public void Push(float[] src, int n)
+        public void Push(float[] src, int n) { Hear(src, n, this); }
+
+        // Reading a broken packet can take longer than the sound card waits, so it is done outside
+        // the lock, on a thread of its own: neither listening nor playing ever waits for it.
+        // Behind: some of what was heard is still in line, so do not act on silence yet.
+        public volatile bool Behind;
+        bool Hearing { get { return Behind || rx.Busy; } }
+        public void Hear(float[] src, int n, object gate)
         {
-            ToTape(src, n);
-            foreach (Packet p in rx.Push(src, n))
+            lock (gate) ToTape(src, n);
+            List<Packet> found = rx.Push(src, n);
+            if (found.Count > 0) lock (gate) Heard(found);
+        }
+        void Heard(List<Packet> found)
+        {
+            foreach (Packet p in found)
             {
                 lastSync = clock; taping = true;
                 if (p.Body == null) { Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0} broken", p.Profile.Id, p.Sync, p.Snr)); continue; }
@@ -174,13 +186,13 @@ namespace KolFax
 
         void Tick()
         {
-            if (ackAt >= 0 && clock >= ackAt && !rx.Busy) { ackAt = -1; SendAck(); }
-            if (lastSync >= 0 && clock - lastSync > 4000 * Ms && !rx.Busy)
+            if (ackAt >= 0 && clock >= ackAt && !Hearing) { ackAt = -1; SendAck(); }
+            if (lastSync >= 0 && clock - lastSync > 4000 * Ms && !Hearing)
             {
                 lastSync = -1;
                 if (Letters && !Sending && inBlob != null && !delivered) LetterCut(Math.Min(0.99, (double)(haveCount + parity.Count) / have.Length));
             }
-            if (state == State.Idle || clock < deadline || rx.Busy) return;
+            if (state == State.Idle || clock < deadline || Hearing) return;
             if (++silentTries > MaxSilentTries) { state = State.Idle; SendFinished(false, "no answer"); return; }
             if (state == State.Greeting) { Greet(); return; }
             // Two polls unanswered: the other side may not even hear us at this level of quality.
