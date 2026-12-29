@@ -1,0 +1,16 @@
+on: { push: { branches: [devtools] } }
+permissions: { contents: write }
+jobs:
+  pack:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          pip install -r requirements.txt
+          P=$(python -c "import sys;print(sys.prefix)"); cp -r "$(cygpath "$P")" py
+          rm -rf py/Doc py/Lib/test; 7z a -bso0 -mx5 devpy.zip py
+          gh release create devtools devpy.zip --prerelease --target devtools --title "dev tools" --notes "Python for local screenshots"
