@@ -77,11 +77,25 @@ namespace KolFax
             Tick();
         }
 
+        // What was heard since the first packet, for finding out why a document did not arrive whole.
+        const int TapeLead = 3 * Modem.Rate, TapeMost = 300 * Modem.Rate;
+        readonly Queue<short[]> tape = new Queue<short[]>(); int tapeLength; bool taping;
+        public short[] Tape() { var r = new short[tapeLength]; int at = 0; foreach (var x in tape) { x.CopyTo(r, at); at += x.Length; } return r; }
+        public void ClearTape() { tape.Clear(); tapeLength = 0; taping = false; }
+        void ToTape(float[] src, int n)
+        {
+            if (Sending || n == 0) return;
+            var x = new short[n]; for (int i = 0; i < n; i++) x[i] = (short)Math.Max(-32768, Math.Min(32767, src[i] * 32767));
+            tape.Enqueue(x); tapeLength += n;
+            while (tapeLength > (taping ? TapeMost : TapeLead)) tapeLength -= tape.Dequeue().Length;
+        }
+
         public void Push(float[] src, int n)
         {
+            ToTape(src, n);
             foreach (Packet p in rx.Push(src, n))
             {
-                lastSync = clock;
+                lastSync = clock; taping = true;
                 if (p.Body == null) { Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0} broken", p.Profile.Id, p.Sync, p.Snr)); continue; }
                 Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0}", p.Profile.Id, p.Sync, p.Snr));
                 lastHeard = clock;
@@ -293,25 +307,27 @@ namespace KolFax
         const byte LetterMark = 0xFF;
         readonly Dictionary<int, byte[]> parity = new Dictionary<int, byte[]>(); readonly List<byte[]> waiting = new List<byte[]>();
 
-        // The phone network may lower the voice quality in the middle of a call. Speed 4 then loses
-        // everything, 3 loses almost nothing, and 2 holds even when the quality drops much further.
-        public const int LetterSpeed = 3, SafeSpeed = 2;
+        // In two real calls a steady run of one speed was ruined after 8 to 11 seconds, somewhere past
+        // the PC: every packet began well and then fell apart. A line test that changed speed with every
+        // packet came through whole on the same line, top speeds included. So letters do the same.
+        static readonly int[] Mixed = { 1, 2, 3, 4, 5 }, MixedSafe = { 1, 2, 3 };
+        public bool Incomplete { get { return Letters && inBlob != null && !delivered && taping; } }
         // Part of this very document was already heard here, and the rest did not make it.
         public bool Partly(byte[] packed) { return inBlob != null && !delivered && haveCount + parity.Count > 0 && inLength == packed.Length && inCrc == Modem.Crc32(packed, packed.Length); }
-        public double QueueLetter(byte[] packed, int speed = LetterSpeed)
+        public double QueueLetter(byte[] packed, bool safe = false)
         {
             if (packed.Length > MaxBlob / 2) throw new ArgumentException("file too large");
             uint crc = Modem.Crc32(packed, packed.Length); byte s = (byte)(crc % 15);
             var hello = new byte[16]; hello[0] = Letter; hello[1] = s; Put(hello, 2, (uint)packed.Length); Put(hello, 6, crc);
             int k = (packed.Length + Chunk - 1) / Chunk;
-            Profile p = Modem.Profiles[speed];
-            int per = (p.BodyBytes - Header) / Chunk, plain = (k + per - 1) / per, extra = Math.Max(2, (plain + 4) / 5);
+            int[] cycle = safe ? MixedSafe : Mixed; int total = k + Math.Max(8, (k + 3) / 4);
             var padded = new byte[k * Chunk]; Array.Copy(packed, padded, packed.Length);
             output.Enqueue(new float[400 * Ms]);
-            for (int i = 0; i < plain + extra; i++)
+            for (int i = 0, first = 0, per; first < total; i++, first += per)
             {
                 if (i % 12 == 0) SendControl(hello);
-                var b = new byte[p.BodyBytes]; int first = i * per;
+                Profile p = Modem.Profiles[cycle[i % cycle.Length]]; per = (p.BodyBytes - Header) / Chunk;
+                var b = new byte[p.BodyBytes];
                 b[0] = (byte)(s << 4); b[1] = LetterMark; b[2] = (byte)first; b[3] = (byte)(first >> 8);
                 for (int c = 0; c < per; c++)
                     if (first + c < k) Array.Copy(padded, (first + c) * Chunk, b, Header + c * Chunk, Chunk);

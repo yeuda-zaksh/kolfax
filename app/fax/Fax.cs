@@ -52,7 +52,7 @@ static class Fax
         link.SendFinished += delegate(bool ok, string why) { Finish(ok, why); };
         link.FileReceived += Save;
         link.ProbeHeard += delegate(int p, int n, int of) { Emit("probe", "speed", p, "heard", n, "of", of); };
-        link.LetterCut += delegate(double f) { Emit("cut", "part", f.ToString("0.000", CultureInfo.InvariantCulture)); };
+        link.LetterCut += delegate(double f) { KeepTape(); Emit("cut", "part", f.ToString("0.000", CultureInfo.InvariantCulture)); };
         Emit("hello", "folder", folder);
         new Thread(Watch) { IsBackground = true }.Start();
 
@@ -62,7 +62,7 @@ static class Fax
             int sp = text.IndexOf(' '); string cmd = sp < 0 ? text : text.Substring(0, sp), arg = sp < 0 ? "" : text.Substring(sp + 1);
             try { Run(cmd, arg); } catch (Exception e) { Emit("error", "cmd", cmd, "message", e.Message); }
         }
-        Deaf();
+        Deaf(); Thread.Sleep(300);          // הקובץ האחרון נכתב ברקע
         return 0;
     }
 
@@ -83,7 +83,7 @@ static class Fax
     static void Deaf()
     {
         Finish(false, "nocall");
-        lock (State) { listening = false; Close(); lock (Gate) link.HangUp(); }
+        lock (State) { listening = false; Close(); lock (Gate) { if (link.Incomplete) KeepTape(); link.HangUp(); link.ClearTape(); } }
     }
 
     static void Begin(int kind, string path)
@@ -106,7 +106,7 @@ static class Fax
                 {
                     if (canceled || busy != kind) return;       // נעצר בזמן ההכנה
                     if (kind == 1) { link.SendPacked(packed); seconds = packed.Length * 8 / 1100.0; }
-                    else if (kind == 2) { bool again = link.Partly(packed); if (again) Note("letter again, slower"); seconds = link.QueueLetter(packed, again ? Link.SafeSpeed : Link.LetterSpeed); }
+                    else if (kind == 2) { bool again = link.Partly(packed); if (again) Note("letter again, slower"); seconds = link.QueueLetter(packed, again); }
                     else { link.ResetProbe(); seconds = link.SendProbe(null, 3000); }
                     began = DateTime.Now; playing = true;
                 }
@@ -189,8 +189,23 @@ static class Fax
         if (misses >= 2) { misses = 0; Note("call sound gone while sending"); Abort("nosound"); Close(); }
     }
 
+    // הקליטה נקטעה: שומרים את הצלילים שנשמעו, קובץ אחד בכל פעם, כדי שאפשר יהיה לבדוק למה. נמחק כשמסמך מגיע שלם.
+    static string TapePath { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), rehearsal ? "Temp" : "KolFax", "fax-heard.wav"); } }
+    static void KeepTape()
+    {
+        short[] s = link.Tape();
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            try { lock (TapeLock) using (var w = new Wave(TapePath)) w.Add(s, s.Length); Note("kept what was heard, " + s.Length / Modem.Rate + "s"); }
+            catch (Exception e) { Note("tape: " + e.Message); }
+        });
+    }
+    static readonly object TapeLock = new object();
+
     static void Save(string name, byte[] data)
     {
+        lock (Gate) link.ClearTape();
+        try { lock (TapeLock) File.Delete(TapePath); } catch (Exception) { }
         try
         {
             name = Path.GetFileName(name.Replace('/', '\\').Replace(':', '_'));
