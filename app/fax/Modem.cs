@@ -316,12 +316,13 @@ namespace KolFax
             int n = p.Symbols; var zi = new double[n, Ways]; var zq = new double[n, Ways]; var like = new double[n, Ways];
             for (int k = 0; k < n; k++) for (int v = 0; v < Ways; v++) { double a, b; Apply(g[k / Block], Y[v], Q[v], k, out a, out b); zi[k, v] = a; zq[k, v] = b; }
             var up = new double[n, Ways]; var down = new double[n, Ways]; var post = new double[n, Ways];
+            var own = new double[n];
             for (int round = 0; round < rounds; round++)
             {
                 if (noise < 0) noise = 0.7;                 // both dimensions share it equally
-                double s2 = Math.Max(0.02, noise);
+                double s2 = Math.Max(0.02, noise), odd = Math.Log(0.1 * Math.Min(1, s2));     // a piece the link lost says nothing about slips
                 for (int k = 0; k < n; k++) for (int v = 0; v < Ways; v++)
-                    like[k, v] = p.KnownI[k] != 0 ? -(Sq(zi[k, v] - di[k]) + Sq(zq[k, v] - dq[k])) / (2 * s2) : Mix(zi[k, v], di[k], s2) + Mix(zq[k, v], dq[k], s2);
+                    like[k, v] = Add(odd, p.KnownI[k] != 0 ? -(Sq(zi[k, v] - di[k]) + Sq(zq[k, v] - dq[k])) / (2 * s2) : Mix(zi[k, v], di[k], s2) + Mix(zq[k, v], dq[k], s2));
                 double stay = Math.Log(1 - 2 * SlipChance), slip = Math.Log(SlipChance);
                 for (int v = 0; v < Ways; v++) up[0, v] = v == Shifts ? 0 : -50;
                 for (int k = 1; k < n; k++) for (int v = 0; v < Ways; v++)
@@ -338,7 +339,7 @@ namespace KolFax
                     if (v < Ways - 1) t = Add(t, down[k + 1, v + 1] + like[k + 1, v + 1] + slip);
                     down[k, v] = t;
                 }
-                double error = 0;
+                double error = 0; Array.Clear(own, 0, n);
                 for (int k = 0; k < n; k++)
                 {
                     double top = double.NegativeInfinity, sum = 0; int best = 0;
@@ -350,14 +351,19 @@ namespace KolFax
                         post[k, v] /= sum; if (post[k, v] < 1e-4) continue; double a = zi[k, v], b = zq[k, v], ea, eb;
                         if (p.KnownI[k] != 0) { ea = Sq(a - di[k]); eb = Sq(b - dq[k]); }
                         else { ea = a * a + 1 - 2 * a * Guess(a, di[k], s2); eb = b * b + 1 - 2 * b * Guess(b, dq[k], s2); }
-                        error += post[k, v] * (ea + eb) / 2;
+                        own[k] += post[k, v] * (ea + eb) / 2;
                     }
+                    error += own[k];
                 }
                 noise = error / n;
             }
-            var llr = new double[p.CodedBits]; double scale = 2 / Math.Max(0.02, noise);
+            var llr = new double[p.CodedBits]; 
+            var cum = new double[n + 1]; for (int k = 0; k < n; k++) cum[k + 1] = cum[k] + own[k];
             for (int i = 0; i < p.DataSymbols; i++) for (int v = 0; v < Ways; v++)
-            { double w = post[p.At[i], v] * scale; llr[2 * i] += w * Math.Max(-2.5, Math.Min(2.5, zi[p.At[i], v])); llr[2 * i + 1] += w * Math.Max(-2.5, Math.Min(2.5, zq[p.At[i], v])); }
+            {
+                // Each neighbourhood counts by how clear it is: links lose short pieces.
+                int from = Math.Max(0, p.At[i] - 5), to = Math.Min(n, p.At[i] + 6); double w = post[p.At[i], v] * 2 / Math.Max(0.02, 0.4 * noise + 0.6 * (cum[to] - cum[from]) / (to - from)); llr[2 * i] += w * Math.Max(-2.5, Math.Min(2.5, zi[p.At[i], v])); llr[2 * i + 1] += w * Math.Max(-2.5, Math.Min(2.5, zq[p.At[i], v]));
+            }
             return llr;
         }
         static double Sq(double a) { return a * a; }

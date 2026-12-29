@@ -84,7 +84,7 @@ static class Fax
     static void Deaf()
     {
         Finish(false, "nocall");
-        lock (State) { listening = false; Close(); lock (Gate) { if (link.Incomplete) KeepTape(); link.HangUp(); link.ClearTape(); } }
+        lock (State) { listening = false; Close(); lock (Gate) { if (link.Incomplete) { KeepLine(0); KeepTape(); } link.HangUp(); link.ClearTape(); } }
     }
 
     static void Begin(int kind, string path)

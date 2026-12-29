@@ -108,9 +108,9 @@ namespace KolFax
             foreach (Packet p in found)
             {
                 lastSync = clock; taping = true;
-                if (p.Body == null) { Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0} broken", p.Profile.Id, p.Sync, p.Snr)); continue; }
+                if (p.Body == null) { unread++; Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0} broken", p.Profile.Id, p.Sync, p.Snr)); continue; }
                 Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0}", p.Profile.Id, p.Sync, p.Snr));
-                lastHeard = clock;
+                lastHeard = clock; unread = 0;
                 if (p.Profile.Id == 0) { heardSnr = p.Snr; if (!Sending) LineHeard(p.Snr); OnControl(p.Body); } else OnData(p.Profile, p.Body);
             }
         }
@@ -147,7 +147,7 @@ namespace KolFax
         }
 
         // The call is over: drop everything that waits to be played or answered.
-        public void HangUp() { output.Clear(); outPos = 0; ackAt = -1; lastHeard = lastSync = -1; state = State.Idle; if (delivered) { inBlob = null; delivered = false; } }     // a whole document may be sent again in the next call; half of one is kept
+        public void HangUp() { output.Clear(); outPos = 0; ackAt = -1; lastHeard = lastSync = -1; unread = 0; state = State.Idle; if (delivered) { inBlob = null; delivered = false; } }     // a whole document may be sent again in the next call; half of one is kept
         public void Silence() { output.Clear(); outPos = 0; }
         public void Stop()
         {
@@ -189,7 +189,8 @@ namespace KolFax
             if (ackAt >= 0 && clock >= ackAt && !Hearing) { ackAt = -1; SendAck(); }
             if (lastSync >= 0 && clock - lastSync > 4000 * Ms && !Hearing)
             {
-                lastSync = -1;
+                lastSync = -1; bool nothing = Unread; unread = 0;
+                if (nothing && !Sending && (inBlob == null || delivered)) { LetterCut(0); return; }
                 if (Letters && !Sending && inBlob != null && !delivered) LetterCut(Math.Min(0.99, (double)(haveCount + parity.Count) / have.Length));
             }
             if (state == State.Idle || clock < deadline || Hearing) return;
@@ -322,8 +323,10 @@ namespace KolFax
         // Nobody answers a letter, so its speed rests on how clear the line was when last heard, with
         // some to spare. 0: not known, or the last letter did not arrive; then the speed that always passes.
         public double LineSnr; public event Action<double> LineHeard = delegate { };
-        public int LetterSpeed { get { return LineSnr <= 0 ? 1 : StartSpeed(LineSnr - 0.8); } }
-        public bool Incomplete { get { return Letters && inBlob != null && !delivered && taping; } }
+        public int LetterSpeed { get { return LineSnr <= 0 ? 1 : Math.Min(4, StartSpeed(LineSnr - 2)); } }     // never the top speed: it does not survive a choppy link
+        int unread;                                 // packets in a row that were noticed and could not be read
+        bool Unread { get { return unread >= 4; } }
+        public bool Incomplete { get { return Unread || Letters && inBlob != null && !delivered && taping; } }
         // Part of this very document was already heard here, and the rest did not make it.
         public bool Partly(byte[] packed) { return inBlob != null && !delivered && haveCount + parity.Count > 0 && inLength == packed.Length && inCrc == Modem.Crc32(packed, packed.Length); }
         public double QueueLetter(byte[] packed, int speed)
