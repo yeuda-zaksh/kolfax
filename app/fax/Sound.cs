@@ -37,6 +37,7 @@ namespace KolFax
         readonly Link link; readonly object gate;
         readonly float gain;
         Thread play, record; volatile bool stop;
+        public string MicFile;                      // notes which microphones were muted, until they are given back
         public volatile string Failure;
         public Action<string> Log = delegate { };
         public volatile float PeakIn, PeakOut;
@@ -138,7 +139,7 @@ namespace KolFax
             Output = output;
             IDevice d = Get(output.Id); int[] way = Ways[Way];
             IClient c = Client(d, 0, output.IsPhone ? way[0] : 0, output.IsPhone ? way[1] : 0);
-            Muter muter = output.IsPhone ? new Muter(d) : null;
+            Muter muter = output.IsPhone ? new Muter(d) : null; bool told = false;
             try
             {
                 int size; Ok(c.GetBufferSize(out size));
@@ -160,13 +161,18 @@ namespace KolFax
                         PeakOut = peak; FramesOut += room;
                         lock (files) if (sent != null) sent.Add(s, room);
                         // The PC microphone is mixed into the same call. Keep it out during a transfer.
-                        if (muter != null && (n++ % 10 == 0 || active != muter.On)) muter.Set(active);
+                        if (muter != null && (n++ % 10 == 0 || active != muter.On))
+                        {
+                            bool turn = active != muter.On; muter.Set(active);
+                            if (turn) try { if (active) Microphone.Take(MicFile); else Microphone.GiveBack(MicFile); } catch (Exception e) { Log("microphone: " + e.Message); }
+                            if (active && !told) { told = true; Log(string.Format("kept out: {0} other sounds, microphone {1}", muter.Count, Microphone.Silent() ? "off" : "ON")); }
+                        }
                     }
                     Thread.Sleep(10);
                 }
                 c.Stop();
             }
-            finally { Transmitting = false; Output = null; if (muter != null) muter.Set(false); Marshal.ReleaseComObject(c); }
+            finally { Transmitting = false; Output = null; if (muter != null) { try { Microphone.GiveBack(MicFile); } catch (Exception e) { Log("microphone: " + e.Message); } muter.Set(false); } Marshal.ReleaseComObject(c); }
         }
 
         void RecordLoop()
@@ -244,6 +250,7 @@ namespace KolFax
         {
             readonly IManager m; readonly List<ISimpleVolume> mine = new List<ISimpleVolume>();
             public bool On { get; private set; }
+            public int Count { get { return mine.Count; } }
             public Muter(IDevice d) { Guid g = typeof(IManager).GUID; object o; if (d.Activate(ref g, 23, IntPtr.Zero, out o) >= 0) m = (IManager)o; }
             public void Set(bool on)
             {
@@ -264,27 +271,27 @@ namespace KolFax
         }
 
         // ---- COM declarations ----
-        [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerator { }
+        [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] internal class Enumerator { }
         [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface IEnumerator
+        internal interface IEnumerator
         {
             [PreserveSig] int EnumAudioEndpoints(int flow, int mask, out IntPtr all);
             [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IDevice d);
             [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IDevice d);
         }
         [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface IDevice
+        internal interface IDevice
         {
             [PreserveSig] int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o);
             [PreserveSig] int OpenPropertyStore(int access, out IStore s);
             [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
             [PreserveSig] int GetState(out int state);
         }
-        [StructLayout(LayoutKind.Sequential)] struct Key { public Guid Set; public int Id; }
-        [StructLayout(LayoutKind.Sequential)] struct Value { public ushort Type, R1, R2, R3; public IntPtr Pointer, More; }
+        [StructLayout(LayoutKind.Sequential)] internal struct Key { public Guid Set; public int Id; }
+        [StructLayout(LayoutKind.Sequential)] internal struct Value { public ushort Type, R1, R2, R3; public IntPtr Pointer, More; }
         [DllImport("ole32.dll")] static extern int PropVariantClear(ref Value v);
         [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface IStore { [PreserveSig] int GetCount(out int n); [PreserveSig] int GetAt(int i, out Key k); [PreserveSig] int GetValue(ref Key k, out Value v); }
+        internal interface IStore { [PreserveSig] int GetCount(out int n); [PreserveSig] int GetAt(int i, out Key k); [PreserveSig] int GetValue(ref Key k, out Value v); }
         [StructLayout(LayoutKind.Sequential, Pack = 2)] struct Format { public short Tag, Channels; public int Rate, Bytes; public short Align, Bits, Extra; }
         [StructLayout(LayoutKind.Sequential)] struct Properties { public int Size, Offload, Category, Options; }
         [ComImport, Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -338,6 +345,57 @@ namespace KolFax
         {
             [PreserveSig] int SetMasterVolume(float v, ref Guid c); [PreserveSig] int GetMasterVolume(out float v);
             [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid c); [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool m);
+        }
+    }
+
+    // Turns the PC microphone off while sounds are being sent, so that the room does not get mixed
+    // into them. What was turned off is written down first: if the program dies, the next run of it
+    // turns the microphone back on. One that the user had muted stays muted.
+    public static class Microphone
+    {
+        static readonly object Lock = new object();
+        static List<string> Defaults()
+        {
+            var r = new List<string>(); var e = (Sound.IEnumerator)new Sound.Enumerator();
+            for (int role = 0; role < 3; role++) { Sound.IDevice d; string id; if (e.GetDefaultAudioEndpoint(1, role, out d) >= 0 && d.GetId(out id) >= 0 && !r.Contains(id)) r.Add(id); }
+            return r;
+        }
+        static IVolume Of(string id)
+        {
+            Sound.IDevice d; object o; Guid g = typeof(IVolume).GUID;
+            return ((Sound.IEnumerator)new Sound.Enumerator()).GetDevice(id, out d) >= 0 && d.Activate(ref g, 23, IntPtr.Zero, out o) >= 0 ? (IVolume)o : null;
+        }
+        static bool Muted(string id) { bool m; var v = Of(id); return v == null || v.GetMute(out m) < 0 || m; }
+        static bool Set(string id, bool on) { Guid none = Guid.Empty; var v = Of(id); return v != null && v.SetMute(on, ref none) >= 0; }
+        public static bool Silent() { foreach (string id in Defaults()) if (!Muted(id)) return false; return true; }
+
+        public static void Take(string file)
+        {
+            lock (Lock)
+            {
+                if (File.Exists(file)) return;              // still off from before
+                var mine = new List<string>(); foreach (string id in Defaults()) if (!Muted(id)) mine.Add(id);
+                if (mine.Count == 0) return;
+                File.WriteAllLines(file, mine.ToArray()); foreach (string id in mine) Set(id, true);
+            }
+        }
+        public static void GiveBack(string file)
+        {
+            lock (Lock)
+            {
+                if (!File.Exists(file)) return;
+                bool all = true; foreach (string id in File.ReadAllLines(file)) if (id != "" && !Set(id, false)) all = false;
+                if (all) File.Delete(file);                 // one that is unplugged now waits for the next time
+            }
+        }
+
+        [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IVolume
+        {
+            [PreserveSig] int U1(); [PreserveSig] int U2(); [PreserveSig] int U3(); [PreserveSig] int U4(); [PreserveSig] int U5(); [PreserveSig] int U6();
+            [PreserveSig] int U7(); [PreserveSig] int U8(); [PreserveSig] int U9(); [PreserveSig] int U10(); [PreserveSig] int U11();
+            [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid c);
+            [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool m);
         }
     }
 

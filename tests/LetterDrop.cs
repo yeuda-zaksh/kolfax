@@ -1,4 +1,4 @@
-// המסמך מוקלט ומושמע בזמן שהרשת מורידה את איכות הדיבור. LetterDrop.exe make <mix|safe> <פלט>  |  read <קלט> [קלט נוסף]
+// המסמך מוקלט ומושמע בזמן שהרשת מורידה את איכות הדיבור. LetterDrop.exe make <מהירות> <פלט>  |  read <קלט> [קלט נוסף]
 using System; using System.Collections.Generic; using System.IO; using KolFax;
 static class LetterDrop
 {
@@ -7,7 +7,7 @@ static class LetterDrop
     {
         if (a[0] == "make")
         {
-            var tx = new Link(); double sec = tx.QueueLetter(Doc(), a[1] == "safe"); var o = new List<float>(); var f = new float[800];
+            var tx = new Link(); double sec = tx.QueueLetter(Doc(), int.Parse(a[1])); var o = new List<float>(); var f = new float[800];
             while (!tx.Quiet) { tx.Pull(f, 800); o.AddRange(f); }
             var r = new byte[o.Count * 4]; Buffer.BlockCopy(o.ToArray(), 0, r, 0, r.Length); File.WriteAllBytes(a[2], r); Console.WriteLine("letter {0:0}s", sec); return 0;
         }

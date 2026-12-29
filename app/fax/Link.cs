@@ -99,7 +99,7 @@ namespace KolFax
                 if (p.Body == null) { Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0} broken", p.Profile.Id, p.Sync, p.Snr)); continue; }
                 Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0}", p.Profile.Id, p.Sync, p.Snr));
                 lastHeard = clock;
-                if (p.Profile.Id == 0) { heardSnr = p.Snr; OnControl(p.Body); } else OnData(p.Profile, p.Body);
+                if (p.Profile.Id == 0) { heardSnr = p.Snr; if (!Sending) LineHeard(p.Snr); OnControl(p.Body); } else OnData(p.Profile, p.Body);
             }
         }
 
@@ -190,7 +190,7 @@ namespace KolFax
         }
 
         // Measured with the control packets over simulated and real calls.
-        static int StartSpeed(double snr) { return snr >= 11.2 ? 4 : snr >= 7.9 ? 3 : snr >= 6.4 ? 2 : 1; }
+        static int StartSpeed(double snr) { return snr >= 11.5 ? 5 : snr >= 8.7 ? 4 : snr >= 6.3 ? 3 : snr >= 4.9 ? 2 : 1; }
 
         void Slower() { if (profile > 1) { profile--; holdUp = penalty; penalty = Math.Min(16, penalty * 2); } }
 
@@ -307,26 +307,26 @@ namespace KolFax
         const byte LetterMark = 0xFF;
         readonly Dictionary<int, byte[]> parity = new Dictionary<int, byte[]>(); readonly List<byte[]> waiting = new List<byte[]>();
 
-        // In two real calls a steady run of one speed was ruined after 8 to 11 seconds, somewhere past
-        // the PC: every packet began well and then fell apart. A line test that changed speed with every
-        // packet came through whole on the same line, top speeds included. So letters do the same.
-        static readonly int[] Mixed = { 1, 2, 3, 4, 5 }, MixedSafe = { 1, 2, 3 };
+        // Nobody answers a letter, so its speed rests on how clear the line was when last heard, with
+        // some to spare. 0: not known, or the last letter did not arrive; then the speed that always passes.
+        public double LineSnr; public event Action<double> LineHeard = delegate { };
+        public int LetterSpeed { get { return LineSnr <= 0 ? 1 : StartSpeed(LineSnr - 0.8); } }
         public bool Incomplete { get { return Letters && inBlob != null && !delivered && taping; } }
         // Part of this very document was already heard here, and the rest did not make it.
         public bool Partly(byte[] packed) { return inBlob != null && !delivered && haveCount + parity.Count > 0 && inLength == packed.Length && inCrc == Modem.Crc32(packed, packed.Length); }
-        public double QueueLetter(byte[] packed, bool safe = false)
+        public double QueueLetter(byte[] packed, int speed)
         {
             if (packed.Length > MaxBlob / 2) throw new ArgumentException("file too large");
             uint crc = Modem.Crc32(packed, packed.Length); byte s = (byte)(crc % 15);
             var hello = new byte[16]; hello[0] = Letter; hello[1] = s; Put(hello, 2, (uint)packed.Length); Put(hello, 6, crc);
             int k = (packed.Length + Chunk - 1) / Chunk;
-            int[] cycle = safe ? MixedSafe : Mixed; int total = k + Math.Max(8, (k + 3) / 4);
+            Profile p = Modem.Profiles[speed]; int per = (p.BodyBytes - Header) / Chunk, total = k + Math.Max(8, (k + 4) / 5);
+            total = (total + per - 1) / per * per; int often = Math.Max(4, (int)(16.0 * Modem.Rate / p.PacketSamples));       // a hello every 16 s
             var padded = new byte[k * Chunk]; Array.Copy(packed, padded, packed.Length);
             output.Enqueue(new float[400 * Ms]);
-            for (int i = 0, first = 0, per; first < total; i++, first += per)
+            for (int i = 0, first = 0; first < total; i++, first += per)
             {
-                if (i % 12 == 0) SendControl(hello);
-                Profile p = Modem.Profiles[cycle[i % cycle.Length]]; per = (p.BodyBytes - Header) / Chunk;
+                if (i % often == 0) SendControl(hello);
                 var b = new byte[p.BodyBytes];
                 b[0] = (byte)(s << 4); b[1] = LetterMark; b[2] = (byte)first; b[3] = (byte)(first >> 8);
                 for (int c = 0; c < per; c++)

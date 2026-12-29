@@ -52,7 +52,8 @@ static class Fax
         link.SendFinished += delegate(bool ok, string why) { Finish(ok, why); };
         link.FileReceived += Save;
         link.ProbeHeard += delegate(int p, int n, int of) { Emit("probe", "speed", p, "heard", n, "of", of); };
-        link.LetterCut += delegate(double f) { KeepTape(); Emit("cut", "part", f.ToString("0.000", CultureInfo.InvariantCulture)); };
+        link.LineHeard += KeepLine; ReadLine(); if (!rehearsal) Microphone.GiveBack(Mine("mic-muted.txt"));
+        link.LetterCut += delegate(double f) { KeepLine(0); KeepTape(); Emit("cut", "part", f.ToString("0.000", CultureInfo.InvariantCulture)); };
         Emit("hello", "folder", folder);
         new Thread(Watch) { IsBackground = true }.Start();
 
@@ -106,7 +107,7 @@ static class Fax
                 {
                     if (canceled || busy != kind) return;       // נעצר בזמן ההכנה
                     if (kind == 1) { link.SendPacked(packed); seconds = packed.Length * 8 / 1100.0; }
-                    else if (kind == 2) { bool again = link.Partly(packed); if (again) Note("letter again, slower"); seconds = link.QueueLetter(packed, again); }
+                    else if (kind == 2) { int speed = link.Partly(packed) ? 1 : link.LetterSpeed; Note("letter at p" + speed); seconds = link.QueueLetter(packed, speed); }
                     else { link.ResetProbe(); seconds = link.SendProbe(null, 3000); }
                     began = DateTime.Now; playing = true;
                 }
@@ -180,7 +181,7 @@ static class Fax
         if (sound == null && speakers != null)
         {
             speakersId = speakers.Id; Note("listening to " + speakers.Name);
-            sound = new Sound(delegate { return rehearsal ? speakers : Phone(); }, speakers, link, Gate, rehearsal ? 0.02f : 1f) { Way = way, Log = Note };
+            sound = new Sound(delegate { return rehearsal ? speakers : Phone(); }, speakers, link, Gate, rehearsal ? 0.02f : 1f) { Way = way, Log = Note, MicFile = Mine("mic-muted.txt") };
             sound.Start(); Emit("listening");
         }
         // בזמן שליחה: האם הטלפון לקח בחזרה את הקול
@@ -199,6 +200,23 @@ static class Fax
             try { lock (TapeLock) using (var w = new Wave(TapePath)) w.Add(s, s.Length); Note("kept what was heard, " + s.Length / Modem.Rate + "s"); }
             catch (Exception e) { Note("tape: " + e.Message); }
         });
+    }
+    static string Mine(string name) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), rehearsal ? "Temp" : "KolFax", name); }
+
+    // כמה נקי היה הקו כשנשמע לאחרונה. לפי זה נבחרת המהירות של "השמע למקליט", שבו אין מי שיענה. תקף ל-6 שעות.
+    static void KeepLine(double snr)
+    {
+        link.LineSnr = snr;
+        try { File.WriteAllText(Mine("line.txt"), snr.ToString("0.0", CultureInfo.InvariantCulture)); } catch (Exception e) { Note("line: " + e.Message); }
+    }
+    static void ReadLine()
+    {
+        try
+        {
+            string f = Mine("line.txt"); double v;
+            if (!rehearsal && File.Exists(f) && DateTime.UtcNow - File.GetLastWriteTimeUtc(f) < TimeSpan.FromHours(6) && double.TryParse(File.ReadAllText(f), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) link.LineSnr = v;
+        }
+        catch (Exception e) { Note("line: " + e.Message); }
     }
     static readonly object TapeLock = new object();
 
