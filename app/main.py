@@ -412,13 +412,13 @@ class BTPhoneApp(ctk.CTk):
             return WIDTH, HEIGHT + self._extra, WIDTH - 20, HEIGHT + self._extra
         k = self._get_window_scaling()
         room_x, room_y = int(self.winfo_screenwidth() / k) - 20, int(self.winfo_screenheight() / k) - 90       # שורת המשימות והכותרת
-        return (min(BIG_WIDTH, room_x), min(BIG_HEIGHT + self._extra, room_y), min(1030, room_x), min(HEIGHT + self._extra, room_y))
+        return (min(BIG_WIDTH, room_x), min(BIG_HEIGHT + self._extra, room_y), min(1000, room_x), min(HEIGHT + self._extra, room_y))
 
     def _arrange(self):
         """חלון קטן עם לשוניות, או הכול יחד על מסך אחד: אחרונות, חיוג, ומימין הטלפון ואנשי הקשר."""
         big, body = self._settings["big"], self._body
         k = self._get_window_scaling()
-        for i, (weight, least) in enumerate(((3, 384), (4, 330), (3, 300)) if big else ((1, 0), (0, 0), (0, 0))):      # ההגדרות צריכות 384
+        for i, (weight, least) in enumerate(((3, 384), (4, 316), (3, 300)) if big else ((1, 0), (0, 0), (0, 0))):      # ההגדרות צריכות 384
             body.columnconfigure(i, weight=weight, minsize=round(least * k))
         body.rowconfigure(0, weight=0 if big else 1)
         body.rowconfigure(1, weight=1 if big else 0)

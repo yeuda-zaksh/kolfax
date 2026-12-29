@@ -434,9 +434,9 @@ def paired_but_no_calls_is_not_connected():
 
 @check
 def record_button_fits_and_works():
-    fresh(); app.state("normal"); app._show_tab("dial"); app.geometry("380x600"); rest(); b, panel = app._btn_record, app._btn_record.master.master
+    fresh(); app.state("normal"); app._show_tab("dial"); app.geometry("380x620"); assert not app._btn_record.winfo_ismapped(); talk(); rest(); b, panel = app._btn_record, app._btn_record.master.master
     assert b.winfo_ismapped() and b.winfo_rooty() + b.winfo_height() <= panel.winfo_rooty() + panel.winfo_height(), "הכפתור נחתך"
-    talk(); app._toggle_mute(); b.invoke(); pump(lambda: "עצור הקלטה" in b.cget("text")); b.invoke(); pump(lambda: b.cget("text") == "⏺ הקלט שיחה"); end()
+    app._toggle_mute(); b.invoke(); pump(lambda: "עצור הקלטה" in b.cget("text")); b.invoke(); pump(lambda: b.cget("text") == "הקלט שיחה"); end()
 
 @check
 def popup_comes_with_an_outgoing_call_and_keeps_the_window():
