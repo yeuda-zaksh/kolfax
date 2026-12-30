@@ -7,6 +7,8 @@ New-Item -ItemType Directory -Force $out | Out-Null
 $refs = @("$fw\WPF\PresentationFramework.dll", "$fw\WPF\PresentationCore.dll", "$fw\WPF\WindowsBase.dll", "$fw\System.Xaml.dll", "$fw\System.Drawing.dll",
           "$fw\System.Web.Extensions.dll", "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll") | ForEach-Object { "/r:$_" }
 $bridge = "$root\app\bridge"
+if (-not (Test-Path "$bridge\Voice.exe")) { & "$bridge\build.ps1" }        # על מחשב נקי רכיבי העזר עוד לא נבנו
+if (-not (Test-Path "$bridge\Fax.exe")) { & "$root\app\fax\build.ps1" }
 $resources = @("$bridge\Voice.exe", "$bridge\Fax.exe", "$bridge\app.ico", "$root\app\whatsnew.txt", "$root\app\ui\Theme.xaml") | ForEach-Object { "/resource:$_,$(Split-Path -Leaf $_)" }
 $sources = @(Get-ChildItem "$root\app\ui\*.cs", "$root\app\ui\core\*.cs" | ForEach-Object { $_.FullName })
 & "$fw\csc.exe" /nologo /utf8output /codepage:65001 /platform:x64 /optimize+ /target:exe /main:Shots "/out:$out\KolFax.exe" $refs $resources $sources "$root\tests\Shots.cs"
