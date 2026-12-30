@@ -19,7 +19,7 @@ foreach ($n in 'bthserv','BthAvctpSvc','BTAGService','PhoneSvc','Audiosrv','Audi
   if ($s) { $r.services[$n] = @{ status = [string]$s.Status; start = [string]$s.StartType } }
 }
 try {
-  $d = @(Get-PnpDevice -Class Bluetooth -PresentOnly -ErrorAction Stop | Where-Object { $_.InstanceId -match '^(USB|PCI|ACPI|UART|SDIO)\\' })
+  $d = @(Get-PnpDevice -Class Bluetooth -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -match '^(USB|PCI|ACPI|UART|SDIO)\\' })
   $r.adapters = @($d | ForEach-Object { @{ name = $_.FriendlyName; id = $_.InstanceId; problem = [int]$_.Problem } })
 } catch {}
 try {

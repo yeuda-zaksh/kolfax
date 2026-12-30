@@ -407,6 +407,18 @@ class BTPhoneApp(ctk.CTk):
             if self.state() != "zoomed":
                 now = self._current_height
                 self.geometry(f"{self._current_width}x{min(max(now + by, least[1]), max(now, height))}")
+        self.after(50, self._squeeze)
+
+    def _squeeze(self):
+        """במסך נמוך, כשאין מקום לכל התוכן, הלוח הטכני מתקצר ולא הדפים נחתכים."""
+        if not self._tech.winfo_manager():
+            return
+        self._tech.configure(height=TECH)
+        self.update_idletasks()
+        if self._settings["big"]:
+            over = (self._body.grid_bbox()[3] - self._body.winfo_height()) / self._get_window_scaling()
+            if over > 0:
+                self._tech.configure(height=max(60, TECH - round(over) - 2))
 
     def _sizes(self):
         """רוחב וגובה רצויים, ואחריהם הקטנים ביותר. תצוגה גדולה לא חורגת מהמסך."""
@@ -444,6 +456,7 @@ class BTPhoneApp(ctk.CTk):
         self.minsize(1, 1)          # הקטן ביותר של התצוגה הקודמת לא מגביל את החדשה
         self.geometry(f"{width}x{height}")
         self.minsize(*least)
+        self.after(50, self._squeeze)
 
     def _choose_view(self, name):
         if VIEWS[name] == self._settings["big"]:

@@ -3,7 +3,7 @@ import faulthandler, os, sys, tempfile, threading, time, traceback
 PART, PARTS = map(int, (sys.argv[1:] or ["1/1"])[0].split("/")); TAG = f"_{PART}" if PARTS > 1 else ""      # test_fixes.py 1/2 מריץ חצי, כדי להריץ שניים במקביל
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(H, "..", "app"))
 sys.stdout = sys.stderr = open(os.path.join(H, f"result_fixes{TAG}.txt"), "w", encoding="utf-8", buffering=1)
-faulthandler.dump_traceback_later(100, exit=True, file=sys.stdout)      # חלון שלא נסגר לא תוקע את הבדיקה
+faulthandler.dump_traceback_later(240, exit=True, file=sys.stdout)      # חלון שלא נסגר לא תוקע את הבדיקה
 STATE = os.path.join(H, f"phone_state{TAG}.txt"); os.environ["FAKE_STATE"] = STATE
 import main; main.BTPhoneApp._in_sight = lambda s: False      # החלונית נבדקת כאילו החלון הראשי סגור
 import no_sound; no_sound.patch(main)

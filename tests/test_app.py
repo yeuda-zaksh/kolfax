@@ -3,7 +3,7 @@ sys.stdout = sys.stderr = open(os.path.join(os.path.dirname(os.path.abspath(__fi
 import time, socket, threading, queue
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(H, "..", "app"))
 import phone_backend as pb
-import main; main.BTPhoneApp._in_sight = lambda s: False      # החלונית נבדקת כאילו החלון הראשי סגור
+import main; import no_sound; no_sound.patch(main); main.BTPhoneApp._in_sight = lambda s: False      # החלונית נבדקת כאילו החלון הראשי סגור
 fake = [sys.executable, os.path.join(H, "fake_bridge.py")]
 asked = []
 main.messagebox.askyesno = lambda *a: asked.append(a) or False
