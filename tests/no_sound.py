@@ -11,6 +11,7 @@ def patch_speech(main):
     with tempfile.TemporaryDirectory() as d:
         if real("say", os.path.join(d, "x.wav"), "א") != 2:
             return
+    print("no Hebrew voice: the spoken announcement is replaced by a silent file")
 
     def voice(*args):
         if args[0] != "say" or os.path.basename(main.ringer.VOICE) != "Voice.exe":
@@ -26,6 +27,7 @@ def patch(main):
     patch_speech(main)
     if not SILENT:
         return
+    print("no sound device: the recording is replaced by fake_record.py")
     fake = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_record.py")
 
     def popen(cmd, *a, **k):

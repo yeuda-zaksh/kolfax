@@ -18,7 +18,7 @@ class Doctor:
         self.app, self.ui = app, sys.modules[type(app).__module__]
         self.win = self.state = self.body = self.row = None
         self.running = False
-        self.fixed, self.problems = [], []
+        self.fixed, self.problems, self.notes = [], [], []
 
     def facts(self):
         """מה שהחלון יודע על הטלפון. נקרא רק מה-thread של החלון."""
@@ -74,9 +74,28 @@ class Doctor:
             "להפעיל אותו עכשיו? Windows יבקש אישור מנהל.\n\n"
             "שים לב: המתג מאפשר ל-Windows להתקין גם תוכנות לא חתומות, והוא נשאר פועל עד שמכבים אותו בהגדרות.", parent=self.win)
 
+        self.notes = []
+
+        def confirm(key):
+            """נקרא מה-thread של הבדיקה: השאלה נשאלת ב-thread של החלון, וכאן מחכים לתשובה."""
+            answer, done = [False], threading.Event()
+
+            def ask():
+                try:
+                    answer[0] = self.ui.messagebox.askyesno(
+                        "קישור לטלפון", "התוכנה \"קישור לטלפון\" של Windows פועלת, ויכולה לתפוס את הטלפון.\n\n"
+                        "לסגור אותה עכשיו?", parent=self.win if self.win and self.win.winfo_exists() else self.app)
+                finally:
+                    done.set()
+            post(("do", ask))
+            done.wait(300)
+            self.notes.append("✔ \"קישור לטלפון\" נסגרה, באישור המשתמש." if answer[0]
+                              else "\"קישור לטלפון\" לא נסגרה: המשתמש לא אישר.")
+            return answer[0]
+
         def work():
             try:
-                fixed, problems = doctor.repair(state, lambda t: post(("do", lambda: self._say(t))))
+                fixed, problems = doctor.repair(state, lambda t: post(("do", lambda: self._say(t))), confirm)
             except Exception:                   # תקלה בבדיקה לא תשאיר את החלון תקוע
                 log.exception("doctor")
                 fixed, problems = [], [doctor._problem("failed", "הבדיקה עצמה נכשלה", [
@@ -127,6 +146,8 @@ class Doctor:
         n = len(self.problems)
         left = "✔ לא נמצאה תקלה. הכול מוכן." if not n else f"נשאר לטפל ב-{n} דברים, לפי הסדר:" if n > 1 else "נשאר לטפל בדבר אחד:"
         self._say(("יש שיחה, ולכן רק בדקתי ולא שיניתי. " if in_call else "") + left)
+        for note in self.notes:
+            self._line(self.body, note, 13, ui.C_SUBTEXT)
         for p in self.fixed:
             self._line(self.body, f"✔ תוקן: {p['title']}", 13, ui.C_GREEN)
         for i, p in enumerate(self.problems, 1):
@@ -153,5 +174,5 @@ class Doctor:
 
     def _copy(self):
         self.app.clipboard_clear()
-        self.app.clipboard_append(doctor.report(self.fixed, self.problems))
+        self.app.clipboard_append(doctor.report(self.fixed, self.problems, self.notes))
         self._say("✔ הדוח הועתק.")

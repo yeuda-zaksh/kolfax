@@ -13,6 +13,9 @@ namespace KolFax
     // Integer arithmetic only: both PCs must reach exactly the same predictions.
     public static class Squeeze
     {
+        // מה שנפרס מהצד השני לא עובר את הגודל הזה: קובץ זדוני קטן היה תופס מעבד וזיכרון לדקות
+        public const int MaxOpen = 25 << 20;
+
         // ---- Word files: a zip whose parts are packed together ----
         public static byte[] PackZip(byte[] zip)
         {
@@ -22,16 +25,18 @@ namespace KolFax
                 w.Write((ushort)z.Entries.Count);
                 foreach (var e in z.Entries)
                 {
-                    if (e.Length > 50 << 20) return null;
+                    if (ms.Length + e.Length > MaxOpen) return null;
                     var part = new MemoryStream(); using (var s = e.Open()) s.CopyTo(part);
                     w.Write(e.FullName); w.Write((int)part.Length); w.Write(part.ToArray());
+                    if (ms.Length > MaxOpen) return null;
                 }
             }
             return Pack(ms.ToArray());
         }
-        public static byte[] UnpackZip(byte[] packed)
+        public static byte[] UnpackZip(byte[] packed) { return BuildZip(Unpack(packed)); }
+        public static byte[] BuildZip(byte[] parts)
         {
-            var r = new BinaryReader(new MemoryStream(Unpack(packed)), Encoding.UTF8); var o = new MemoryStream();
+            var r = new BinaryReader(new MemoryStream(parts), Encoding.UTF8); var o = new MemoryStream();
             using (var z = new ZipArchive(o, ZipArchiveMode.Create, true))
                 for (int n = r.ReadUInt16(); n > 0; n--)
                 {
@@ -77,7 +82,7 @@ namespace KolFax
         }
         public static byte[] Unpack(byte[] z)
         {
-            int n = BitConverter.ToInt32(z, 0), at = 4; if (n < 0 || n > 200 << 20) throw new InvalidDataException("size");
+            int n = BitConverter.ToInt32(z, 0), at = 4; if (n < 0 || n > MaxOpen) throw new InvalidDataException("size");
             var m = new Model(n); m.Learn(); var data = new byte[n];
             uint lo = 0, hi = 0xFFFFFFFF, x = 0;
             for (int i = 0; i < 4; i++) x = x << 8 | (at < z.Length ? z[at++] : (byte)0);

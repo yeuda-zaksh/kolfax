@@ -51,6 +51,7 @@ P._paint(); im = P._compose(); click("rec"); pump(app, lambda: not app._recorder
 name, = os.listdir(R.FOLDER); f = wave.open(os.path.join(R.FOLDER, name)); n = f.getnframes(); d = struct.unpack(f"<{n}h", f.readframes(n)); f.close()
 print(name, "secs", n / 16000, "peak", max(map(abs, d)), "tip", tips[-1][-1]); assert 4 < n / 16000 < 6.5
 loud = [i for i in range(0, n, 160) if max(map(abs, d[i:i + 160])) > 60]; print("tone secs", len(loud) / 100); assert no_sound.SILENT or "nosound" in sys.argv or 2.5 < len(loud) / 100 < 3.4
+if no_sound.SILENT: print("SKIPPED (no sound device): the recorded tone was not checked")
 click("rec"); pump(app, lambda: app._rec_since); app._hangup(); pump(app, lambda: not app._call and not app._recorder.active, 5); assert len(os.listdir(R.FOLDER)) == 2, "ניתוק עוצר ושומר"
 rest(.6); assert not P.visible(); ph.win.send("ring"); pump(app, lambda: P.shown); assert not P.open and not P.typed; app._hangup(); pump(app, lambda: not app._call)
 main.ringer.VOICE = "missing.exe"; ph.win.send("answer"); pump(app, lambda: app._call); app._toggle_record(); rest(.2); assert "לא הצליחה" in tips[-1][-1] and not app._recorder.active; app._hangup(); pump(app, lambda: not app._call)

@@ -405,10 +405,12 @@ namespace KolFax
         {
             lock (Lock)
             {
-                if (File.Exists(file)) return;              // still off from before
+                // רשימה שנשארה מקודם (כיבוי או קריסה) לא פוטרת מהשתקה: ברירת המחדל אולי השתנתה או הוחזרה
                 var mine = new List<string>(); foreach (string id in Defaults()) if (!Muted(id)) mine.Add(id);
                 if (mine.Count == 0) return;
-                File.WriteAllLines(file, mine.ToArray()); foreach (string id in mine) Set(id, true);
+                var note = new List<string>(); if (File.Exists(file)) note.AddRange(File.ReadAllLines(file));
+                note.RemoveAll(delegate(string id) { return id == "" || mine.Contains(id); }); note.AddRange(mine);
+                File.WriteAllLines(file, note.ToArray()); foreach (string id in mine) Set(id, true);
             }
         }
         public void GiveBack(string file)
@@ -416,8 +418,9 @@ namespace KolFax
             lock (Lock)
             {
                 if (!File.Exists(file)) return;
-                bool all = true; foreach (string id in File.ReadAllLines(file)) if (id != "" && !Set(id, false)) all = false;
-                if (all) File.Delete(file);                 // one that is unplugged now waits for the next time
+                var left = new List<string>(); foreach (string id in File.ReadAllLines(file)) if (id != "" && !Set(id, false)) left.Add(id);
+                if (left.Count == 0) File.Delete(file);     // one that is unplugged now waits for the next time
+                else File.WriteAllLines(file, left.ToArray());
             }
         }
 

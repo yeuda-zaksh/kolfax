@@ -9,9 +9,9 @@ import time
 import winreg
 from ctypes import wintypes as w
 
+import fax
 import setup_bridge
 import tray
-import web
 
 log = logging.getLogger("BTPhone")
 RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -22,7 +22,8 @@ MAKER = "YAHBDK"
 LISTED = "קול-פקס"        # היצרן שמופיע ב"אפליקציות מותקנות". הקרדיט לדיבורית נמצא בהגדרות, ב-NOTICE וב-README
 CREDIT = f"\u202bמבוסס על דיבורית, תוכנה בקוד פתוח של \u202a@{MAKER}\u202c\u202c"
 # מה שהתוכנה שומרת. מוחקים רק את אלה, ורק אם המשתמש ביקש
-OWN_FILES = ("contacts.json", "contacts.json.bad", "settings.json", "ringtone.wav", "ringtone.new.wav", "ringtone.new", "crash.txt", "log.txt", "log.txt.1", "log.txt.2")
+OWN_FILES = ("contacts.json", "contacts.json.bad", "settings.json", "ringtone.wav", "ringtone.new.wav", "ringtone.new", "crash.txt", "log.txt", "log.txt.1", "log.txt.2",
+             "mic-muted.txt", "speakers-muted.txt", "line.txt", "fax-heard.wav")
 
 
 def data_dir():
@@ -142,6 +143,17 @@ def _remove(path):
         log.warning("remove %s: %s", path, exc)
 
 
+def remove_extension(home):
+    """התוסף לדפדפן הוסר מהתוכנה. מוחקים את מה שגרסה קודמת העתיקה למחשב, ורק את זה."""
+    d = os.path.join(home, "תוסף לדפדפן")
+    for f in ("background.js", "icon.png", "manifest.json", "page.js"):
+        _remove(os.path.join(d, f))
+    try:
+        os.rmdir(d)                         # רק אם לא נשאר בה כלום
+    except OSError:
+        pass
+
+
 def uninstall(with_data):
     """מסיר את התוכנה. אנשי הקשר וההגדרות נשארים, אלא אם ביקשו למחוק גם אותם."""
     tray.tell_running(tray.WM_QUITAPP)
@@ -156,7 +168,8 @@ def uninstall(with_data):
         if d.startswith("bridge-"):
             shutil.rmtree(os.path.join(data, d), ignore_errors=True)
     shutil.rmtree(os.path.join(data, "update"), ignore_errors=True)
-    web.remove(data)
+    remove_extension(data)
+    fax.restore()                           # מיקרופון או רמקול שנשארו מושתקים, לפני שמוחקים את הרישום שלהם
     if with_data:
         for h in log.handlers[:]:           # היומן עדיין פתוח אצלנו
             log.removeHandler(h)
@@ -212,6 +225,7 @@ def install(desktop=True, start=True):
             except OSError as exc:
                 log.warning("shortcut: %s", exc)
         list_in_windows(os.path.getsize(dst))
+        remove_extension(data_dir())
         return ""
     except OSError as exc:
         return str(exc)

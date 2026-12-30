@@ -1,5 +1,6 @@
 """קול-פקס: שיחות של הטלפון דרך המחשב, ומסמכים כצלילים בתוך השיחה. מבוסס על דיבורית."""
 import collections
+import ctypes
 import json
 import logging
 import faulthandler
@@ -40,14 +41,12 @@ from phone_backend import FAILED, REASONS, Phone, base_dir, clean_number, find_n
 import popup
 from popup import CallPopup
 from suggest import SuggestList, is_name, matches
-import web
 
 APP_TITLE = install.NAME
 DATA = install.home() if getattr(sys, "frozen", False) else base_dir()
 LOG_PATH = os.path.join(DATA, "log.txt")
 CONTACTS_PATH = os.path.join(DATA, "contacts.json")
 SETTINGS_PATH = os.path.join(DATA, "settings.json")
-WEB_HOME = install.data_dir() if getattr(sys, "frozen", False) else DATA       # התוסף לדפדפן: תמיד במחשב, גם כשהתוכנה בכונן נייד
 ICON_PATH = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "bridge", "app.ico")
 ANNOUNCE = (("off", "רק צלצול, בלי הקראה"),
             ("once", "להקריא פעם אחת, ואז צלצול"),
@@ -147,6 +146,20 @@ THEMES    = {"כהה": "dark", "בהיר": "light"}
 VIEWS     = {"מסך אחד גדול": True, "חלון קטן": False}
 
 
+def diburit_running():
+    """דיבורית מחזיקה mutex בשם הזה כל עוד היא פתוחה. רק פותחים אותו, בלי ליצור, כדי לא לחסום אותה."""
+    try:
+        k32 = ctypes.WinDLL("kernel32")
+        k32.OpenMutexW.restype, k32.OpenMutexW.argtypes = ctypes.c_void_p, [ctypes.c_uint32, ctypes.c_int, ctypes.c_wchar_p]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        h = k32.OpenMutexW(0x00100000, False, "KosherDialerRunning")          # SYNCHRONIZE
+        if h:
+            k32.CloseHandle(h)
+        return bool(h)
+    except (AttributeError, OSError):
+        return False
+
+
 def shade(color):
     """הצבע שמתאים למצב הנוכחי, בשביל מה שהספרייה לא צובעת בעצמה."""
     return color[ctk.get_appearance_mode() == "Dark"]
@@ -234,6 +247,7 @@ class BTPhoneApp(ctk.CTk):
         self._box_win  = None
         self._calls_seen = self._dial_mark = 0          # כמה שיחות נפתחו, וכמה היו כשחייגו
         self._old_told = False      # כבר נאמר שה-Windows ישן מדי
+        self._diburit_told = False
         self._new      = None       # הגרסה החדשה שמחכה: {"version", "notes", "url", ...}
         self._new_told = ""         # על איזו גרסה כבר קפצה הודעה
         self._new_file = ""         # הקובץ שהורד ומחכה לסוף השיחה
@@ -271,9 +285,8 @@ class BTPhoneApp(ctk.CTk):
         self._popup.key = self._answer_key()
         self._key_at = 0.0          # מתי ענו בפעם האחרונה במקש
         self._tray = tray.Tray(ICON_PATH, APP_TITLE, lambda e: self._eq.put(("tray", e)), self._tray_menu)
-        self._web_win = None        # חלון ההסבר של התוסף לדפדפן
-        web.refresh(WEB_HOME)
-        self._web = web.listen(lambda what, text: self._eq.put(("web", (what, text))))
+        if getattr(sys, "frozen", False):
+            install.remove_extension(install.data_dir())            # שאריות של התוסף לדפדפן מגרסה קודמת
         self.protocol("WM_DELETE_WINDOW", self._to_tray)
         self.bind("<Button-1>", self._click_outside, add="+")
         for key in ("<Return>", "<KP_Enter>"):
@@ -297,6 +310,7 @@ class BTPhoneApp(ctk.CTk):
         self.after(1500, self._check_updates)
         self.after(1000, self._tell_old_windows)
         self.after(1000, self._tell_news)
+        self.after(1000, self._tell_diburit)
         self._look_for_cable(True)
         self._bug = ""
         self._tell_call_bug()
@@ -950,6 +964,7 @@ class BTPhoneApp(ctk.CTk):
             order.insert(0, mac)
             self._save_settings()
         self._show_phone(True)
+        self._tell_diburit()
         if self._phone.mode == "windows":
             self._stop_reading()
             self._sync_job = self.after(2500, self._sync, mac)
@@ -1353,80 +1368,6 @@ class BTPhoneApp(ctk.CTk):
                 self._line_keys = self._dial_buf.get()
         else:
             self._add_key(ch)
-
-    # ── חיוג מאתרים ──
-    def _from_web(self, text):
-        """לחצו בדפדפן על "קול-פקס - חיוג". מחייג מיד, ואם אי אפשר - המספר מחכה בשדה."""
-        num = find_number(text)
-        if sum(c.isdigit() for c in num) < 3:
-            return
-        # קוד כמו *21*מספר# יכול לשנות הגדרות בקו, ולכן אתר לא מחייג אותו לבד
-        code = not re.fullmatch(r"\+?\d+|\*\d{3,6}", num)
-        if self._call:
-            why = "אתה באמצע שיחה. המספר מהאתר מחכה בשדה החיוג."
-        elif not self._phone.connected:
-            why = "הטלפון לא מחובר. המספר מהאתר מחכה בשדה החיוג."
-        elif code:
-            why = "זה קוד מיוחד ולא מספר רגיל. אם אתה בטוח, לחץ על חייג."
-        else:
-            why = ""
-        log.info("from web: %s", why or "dial")
-        self._put_number(num)
-        if why:
-            self._tray_event("show")
-            self._show_tab("dial")
-            self._add_debug("⚠ " + why)
-        else:
-            self._dial()
-
-    def _open_web(self):
-        """ההסבר איך מוסיפים את התוסף לדפדפן. הדפדפנים לא מרשים לתוכנה לעשות את זה לבד."""
-        if self._web_win and self._web_win.winfo_exists():
-            self._web_win.lift()
-            return
-        try:
-            place = web.put_files(WEB_HOME)
-        except OSError as exc:
-            messagebox.showerror("חיוג מאתרים", f"לא הצלחתי לשמור את התוסף.\n{exc}")
-            return
-        self._close_options()
-        w = self._web_win = ctk.CTkToplevel(self)
-        w.iconbitmap(ICON_PATH)
-        w.title("חיוג מאתרים")
-        w.geometry("560x470")
-        w.resizable(False, False)
-        w.configure(fg_color=C_PANEL)
-        w.attributes("-topmost", True)
-
-        def line(text, top=8, font=(FONT_HE, 13), color=C_TEXT):
-            lbl = ctk.CTkLabel(w, text="\n".join(f"\u202b{t}\u202c" for t in text.split("\n")), font=font, text_color=color, justify="right")
-            lbl.pack(anchor="e", padx=24, pady=(top, 0))
-            return lbl
-
-        def copy(show, text):
-            r = ctk.CTkFrame(w, fg_color="transparent")
-            r.pack(fill="x", padx=24, pady=(4, 0))
-            b = Button(r, text="העתק", width=70, fg_color=C_BTN, hover_color=C_BTN_HOV, font=FONT_LABEL, height=28, corner_radius=6)
-            b.pack(side="right")
-            ctk.CTkLabel(r, text=show, font=("Segoe UI", 12), text_color=C_SUBTEXT).pack(side="right", padx=10)
-
-            def do():
-                self.clipboard_clear()
-                self.clipboard_append(text)
-                b.configure(text="✔ הועתק")
-            b.configure(command=do)
-            return b
-        line("אחרי ההוספה, לחיצה ימנית על מספר טלפון באתר תציג \"קול-פקס - חיוג\",\nולחיצה על זה תחייג. עובד ב-Chrome וב-Edge, ועושים את זה פעם אחת בכל דפדפן:", 16)
-        line("1. לחץ על \"העתק\", הדבק בשורת הכתובת של הדפדפן ולחץ אנטר.", 14)
-        w.address = copy("chrome://extensions", "chrome://extensions")
-        line("2. הפעל שם את המתג \"מצב פיתוח\" (ב-Edge הוא נקרא \"מצב מפתח\").", 12)
-        line("3. לחץ על הכפתור שהופיע: \"טעינת פריט Unpacked\".", 12)
-        line("4. ייפתח חלון לבחירת תיקייה. לחץ כאן על \"העתק\",\nהדבק שם בשורת \"תיקיה\", ולחץ על \"בחר תיקיה\".", 12)
-        w.place_btn = copy("המקום של התיקייה במחשב", place)
-        line("את התיקייה הזאת לא מוחקים: הדפדפן משתמש בה.", 6, FONT_LABEL, C_SUBTEXT)
-        w.state_line = line("מחכה לדפדפן…" if self._web else "⚠ תוכנה אחרת במחשב תופסת את החיבור לדפדפן, \nולכן זה לא יעבוד עכשיו.", 14, (FONT_HE, 14, "bold"), C_SUBTEXT)
-        w.shut = Button(w, text="סגור", command=w.destroy, fg_color=C_YES, hover_color=C_YES_HOV, font=FONT_TITLE, height=36)
-        w.shut.pack(side="bottom", pady=(4, 14))
 
     # ── העתקה והדבקה ──
     def _shortcut(self, event):
@@ -2112,6 +2053,17 @@ class BTPhoneApp(ctk.CTk):
         if self._settings.get("news_seen") != setup_bridge.VERSION:
             self._show_news(now=False)
 
+    def _tell_diburit(self):
+        """שתי התוכנות מתחברות לאותו טלפון ומפריעות זו לזו. פעם אחת בכל הפעלה."""
+        if self._diburit_told or not diburit_running():
+            return
+        self._diburit_told = True
+        log.warning("diburit is running")
+        self._box("שתי תוכנות פתוחות", "גם התוכנה \"דיבורית\" פועלת עכשיו",
+                  "שתי התוכנות מתחברות לאותו טלפון ומפריעות זו לזו: שיחה, חיוג או מסמך יכולים לא לעבוד.\n"
+                  "- סגור את דיבורית דרך הסמל שלה ליד השעון (לחיצה ימנית ← יציאה).\n"
+                  "- כדאי גם לכבות אצלה את \"הפעל עם Windows\".")
+
     # ── התקלה של Windows בשיחות בלוטוס ──
     def _tell_call_bug(self):
         """פס כתום בכל הפעלה, וחלון הסבר פעם אחת. אם שיחה עבדה בגרסת Windows הזאת, לא אומרים כלום."""
@@ -2265,6 +2217,7 @@ class BTPhoneApp(ctk.CTk):
             text="בטל השתקה" if on else "השתק מיקרופון", pic="mute" if on else "mic",
             fg_color=C_END if on else C_BTN, hover_color=C_END_HOV if on else C_BTN_HOV)
         self._recorder.mute(on)
+        self._fax.check()               # השתקה או המתנה באמצע מסמך: הצלילים לא עוברים
         if self._call:
             self._show_popup()
 
@@ -2367,9 +2320,6 @@ class BTPhoneApp(ctk.CTk):
         w.hold_row.pack(fill="x")
         self._show_hold()
         self._look_for_cable()
-
-        w.web = Button(col, text="חיוג מאתרים: הוספה לדפדפן", command=self._open_web, **kw)
-        w.web.pack(fill="x", padx=12, pady=(10, 2))
 
         title("מענה לשיחה במקש", 14)
         r = ctk.CTkFrame(col, fg_color="transparent")
@@ -2758,22 +2708,14 @@ class BTPhoneApp(ctk.CTk):
             self.after(25 if self._call else 80, self._poll_events)       # בזמן שיחה מגיבים מהר יותר
 
     def _in_sight(self):
-        """החלון פתוח, ולכן אין צורך בחלונית שבצד המסך. בזמן צלצול בודקים גם שחלונות אחרים לא מכסים אותו."""
-        if self.state() not in ("normal", "zoomed"):
-            return False
-        return not (self._call["status"] == "Incoming" or self._other and self._other["state"] == "on") or tray.in_view(self.winfo_id())
+        """החלון פתוח ורואים אותו, ולכן אין צורך בחלונית שבצד המסך. חלון שחלונות אחרים מכסים אינו נחשב."""
+        return self.state() in ("normal", "zoomed") and tray.in_view(self.winfo_id())
 
     def report_callback_exception(self, kind, value, tb):
         log.error("window", exc_info=(kind, value, tb))
 
     def _handle(self, event, data):
-        if event == "web":
-            if data[0] == "dial":
-                self._from_web(data[1])
-            elif self._web_win and self._web_win.winfo_exists():
-                self._web_win.state_line.configure(text="\u202b✔ התוסף מחובר. אפשר לסגור את החלון.\u202c", text_color=C_GREEN)
-
-        elif event == "scan_done":
+        if event == "scan_done":
             same, self._devices = self._dev_rows and self._devices == data, data or []
             self._auto_later(300)
             if not same:
@@ -3242,7 +3184,6 @@ class BTPhoneApp(ctk.CTk):
         self._recorder.stop(wait=True)
         self._fax.close()
         self._tray.close()
-        web.close(self._web)
         self._popup.close()
         self._phone.close()
         self._save_waiting()

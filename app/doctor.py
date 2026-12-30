@@ -284,16 +284,21 @@ def run_as_admin(script, seconds=90):
     return True
 
 
-def repair(state, say=lambda text: None):
+def repair(state, say=lambda text: None, confirm=lambda key: False):
     """בודק, מתקן ובודק שוב. מחזיר (מה תוקן, מה נשאר). state["in_call"]: רק בודקים, לא נוגעים.
-    state["allow_developer"]: המשתמש אישר להפעיל מצב מפתח. state["setup_waiting"]: חלון ההכנה פתוח, והוא ירשום את הרכיב בעצמו."""
+    state["allow_developer"]: המשתמש אישר להפעיל מצב מפתח. state["setup_waiting"]: חלון ההכנה פתוח, והוא ירשום את הרכיב בעצמו.
+    confirm("phonelink"): שואלים את המשתמש לפני שסוגרים תוכנה אחרת."""
     say("בודק את המחשב…")
     before = examine(probe(), state)
     log.info("doctor: found %s", [p["key"] for p in before])
     if state.get("in_call") or not any(p["fix"] for p in before):
         return [], before
     say("מתקן את מה שאפשר…")
-    user_fixes([p for p in before if p["key"] != "package"])
+    skip = {"package"}
+    if any(p["key"] == "phonelink" for p in before):
+        if not confirm("phonelink"):
+            skip.add("phonelink")
+    user_fixes([p for p in before if p["key"] not in skip])
     script = admin_script([p for p in before if p["key"] != "developer" or state.get("allow_developer")])
     if script:
         say("אם Windows מבקש אישור לשינויים, לחץ \"כן\".")
@@ -313,9 +318,9 @@ def repair(state, say=lambda text: None):
     return fixed, after
 
 
-def report(fixed, problems):
-    """הכול בטקסט, להעתקה ולשליחה למי שעוזר."""
-    lines = ["פתרון תקלות של קול-פקס", ""]
+def report(fixed, problems, notes=()):
+    """הכול בטקסט, להעתקה ולשליחה למי שעוזר. notes: מה עוד נעשה במחשב."""
+    lines = ["פתרון תקלות של קול-פקס", "", *notes]
     lines += [f"✔ תוקן: {p['title']}" for p in fixed]
     if not problems:
         lines.append("✔ לא נמצאה תקלה.")

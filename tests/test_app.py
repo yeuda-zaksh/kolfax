@@ -99,9 +99,10 @@ app._dial_buf.set(""); assert app._dial_buf.get() == ""
 app._dial_buf.set("02")
 app._to_tray(); app.update(); assert app.state() == "withdrawn"
 app._book.add(MAC, "סבתא", "03-1234567"); app._phone.win.send("ring"); pump(app, lambda: app._popup.shown); app.update()
+import popup
 P = app._popup; pump(app, P.visible); pump(app, lambda: P._move is None)
 import ctypes; dwm = ctypes.WinDLL("dwmapi"); dwm.DwmFlush(); t = time.perf_counter(); dwm.DwmFlush(); slow = time.perf_counter() - t > .05; slow and print("the screen is off, frames were not checked")
-assert P.info[1] == "סבתא" and P.info[3] and app.state() == "withdrawn" and (slow or len(P.frames) > 5), len(P.frames)        # מכונה איטית מספיקה פחות תמונות, אבל זו עדיין אנימציה ולא קפיצה
+assert P.info[1] == "סבתא" and P.info[3] and app.state() == "withdrawn" and (slow or len(P.frames) >= popup.SLIDE * 20), len(P.frames)        # לפחות 20 תמונות בשנייה לאורך התנועה: גם במכונה איטית זו אנימציה ולא קפיצה
 import ctypes; from ctypes import wintypes; import popup; r = wintypes.RECT(); ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)
 bottom = P.y + round((popup.H + popup.PAD) * P.k); assert r.left <= P.x + popup.PAD * P.k < r.left + 40 and r.bottom - 60 < bottom <= r.bottom, (P.x, P.y, r.bottom)
 def click(tag): main.tray.u32.PostMessageW(P.hwnd, 0x202, 0, round((popup.PAD + 52) * P.k) << 16 | round((popup.PAD + popup.SPOTS[tag]) * P.k))
@@ -175,7 +176,7 @@ app._settings["phones"].clear()
 app._phone.win.exe = fake + ["deny"]; app._connect(app._devices[0])
 pump(app, lambda: app._fail_win is not None); app.update(); time.sleep(.3); app.update()
 w = app._fail_win; btns = [c for c in w.winfo_children() if isinstance(c, main.ctk.CTkButton)]
-assert "שיחות טלפון" in app._debug_box.get("1.0", "end") and len(btns) == 3
+assert "שיחות טלפון" in app._debug_box.get("1.0", "end") and len(btns) == 4
 assert btns[-1].winfo_y() + btns[-1].winfo_height() <= w.winfo_height(), "כפתור נחתך"
 # חיוג בלבד שנכשל: יש התקדמות, והתוכנה חוזרת להגיב
 class Dead:
