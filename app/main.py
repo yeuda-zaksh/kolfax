@@ -21,6 +21,7 @@ import customtkinter as ctk
 from PIL import Image
 
 import diag
+import doctor_view
 import fax_view
 import holdmusic
 from look import (C_ACCENT, C_AMBER, C_BG, C_BORDER, C_BTN, C_BTN_HOV, C_CALL, C_CALL_HOV, C_CARD, C_END, C_END_HOV, C_FLASH, C_GREEN, C_HELD,
@@ -260,6 +261,7 @@ class BTPhoneApp(ctk.CTk):
         self._attempt    = 0
         self._try_text   = ""
         self._fail_win   = None
+        self._doctor     = doctor_view.Doctor(self)
 
         self._style_lists()
         self._build_ui()
@@ -1029,12 +1031,13 @@ class BTPhoneApp(ctk.CTk):
         w = self._fail_win = ctk.CTkToplevel(self)
         w.iconbitmap(ICON_PATH)
         w.title("החיבור לא הצליח")
-        w.geometry(f"470x{270 + 24 * text.count(chr(10))}")
+        w.geometry(f"470x{312 + 24 * text.count(chr(10))}")
         w.configure(fg_color=C_PANEL)
         w.attributes("-topmost", True)
         ctk.CTkLabel(w, text=text, font=(FONT_HE, 13), text_color=C_TEXT,
                      justify="right", wraplength=420).pack(padx=20, pady=(20, 12))
         for label, cmd, color in (
+                ("פתרון תקלות אוטומטי", lambda: (self._close_fail(), self._doctor.open()), C_BTN),
                 ("פתח הרשאות", setup_bridge.open_phone_privacy, C_BTN),
                 ("נסה שוב", lambda: self._connect(self._target), C_YES),
                 ("התחבר לחיוג בלבד (הקול בטלפון)", self._dial_only, C_BTN)):
@@ -2376,6 +2379,8 @@ class BTPhoneApp(ctk.CTk):
         w.keep = choice("אחרי ניתוק", [*KEEP_KEYS][::-1], "להשאיר" if self._settings["keep_keys"] else "להסיר", self._choose_keep, 6)
 
         title("בדיקת תקלות", 14)
+        w.doctor = Button(col, text="פתרון תקלות אוטומטי", command=self._doctor.open, **{**kw, "fg_color": C_YES, "hover_color": C_YES_HOV})
+        w.doctor.pack(fill="x", padx=12, pady=(2, 4))
         w.tech = switch("להציג פרטים טכניים בתחתית החלון", self._settings["show_tech"], self._choose_tech)
         Button(col, text="שמור יומן לבדיקה", command=self._save_log, **kw).pack(fill="x", padx=12, pady=(6, 2))
 
