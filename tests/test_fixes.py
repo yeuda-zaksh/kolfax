@@ -6,6 +6,7 @@ sys.stdout = sys.stderr = open(os.path.join(H, f"result_fixes{TAG}.txt"), "w", e
 faulthandler.dump_traceback_later(100, exit=True, file=sys.stdout)      # חלון שלא נסגר לא תוקע את הבדיקה
 STATE = os.path.join(H, f"phone_state{TAG}.txt"); os.environ["FAKE_STATE"] = STATE
 import main; main.BTPhoneApp._in_sight = lambda s: False      # החלונית נבדקת כאילו החלון הראשי סגור
+import no_sound; no_sound.patch(main)
 fake = [sys.executable, os.path.join(H, "fake_bridge.py")]
 main.CONTACTS_PATH = os.path.join(H, f"contacts_fixes{TAG}.json"); main.SETTINGS_PATH = os.path.join(H, f"settings_fixes{TAG}.json")
 for p in (main.CONTACTS_PATH, main.SETTINGS_PATH):
@@ -333,7 +334,7 @@ def stuck_sound_never_disconnects_in_the_middle_of_a_call():
     fresh("stuckaudio"); sent = []; real = ph.win.send; ph.win.send = lambda x: sent.append(x) or real(x); app._put_number("031234567"); app._dial(); pump(lambda: boxes, 5); rest(1); ph.win.send("dtmf 1"); ph._on({"event": "soundstuck", "tries": "3"}); rest(.4)
     assert on("031234567", "Talking") and ph.connected and len(boxes) == 1 and "לכבות את הטלפון" in boxes[0][1] and "להפעיל מחדש את המחשב" in boxes[0][1] and not any(x.startswith(("drop", "disconnect", "connect")) for x in sent), (boxes, sent)
     app._hangup(); pump(lambda: not app._call and not ph.connected, 4); rest(.5); kinds = [x.split(" ")[0] for x in sent]; assert kinds.index("end") < kinds.index("disconnect") and not app._auto and not app._stuck and not any(k.startswith("connect") for k in kinds), sent; del ph.win.send
-    text = lambda: open(main._h.baseFilename, encoding="utf-8", errors="replace").read(); pump(lambda: "diag: done" in text(), 30); assert "diag: pc up" in text() and "diag AudioEndpoint" in text() and "failed" not in "".join(x for x in text().splitlines() if "diag" in x)
+    text = lambda: open(main._h.baseFilename, encoding="utf-8", errors="replace").read(); pump(lambda: "diag: done" in text(), 30); assert "diag: pc up" in text() and (no_sound.SILENT or "diag AudioEndpoint" in text()) and "failed" not in "".join(x for x in text().splitlines() if "diag" in x)
 
 @check
 def double_click_adds_a_call_from_both_lists():
