@@ -17,7 +17,7 @@ namespace KolFax
         const byte Hello = 1, Ack = 2, Poll = 3, Cancel = 4, Letter = 5, Refuse = 6;   // Refuse: כל המסמך הגיע אבל לא נשמר
         public const int MaxLetter = 32 * 1024;        // מעבר לזה ההקלטה ארוכה מרבע שעה, והכנתה נמשכת דקות
         const int MaxStalls = 10;                      // חלונות רצופים בלי שום התקדמות
-        const int Patience = 20000;                    // ms בלי אף חבילה מהשולח, ואז המסמך שבדרך ננטש
+        const int Patience = 45000;                    // ms בלי כלום מהשולח (יותר מחלון שלם במהירות האיטית), ואז המסמך ננטש
         const int ProbeSession = 15;
         const int Ms = Modem.Rate / 1000;
         const int Gap = 40 * Ms, AckDelay = 120 * Ms, AckTimeout = 3600 * Ms, MaxSilentTries = 12;

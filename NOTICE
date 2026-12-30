@@ -10,17 +10,14 @@ must keep this credit to @YAHBDK (Apache License 2.0, section 4).
 
 ---
 קול-פקס (Kol-Fax) is based on Diburit 1.22. What was changed:
-- app/fax/*, app/fax.py, app/fax_view.py: new. Documents sent as sound inside a phone call.
-- app/main.py: the documents tab, and the update buttons are hidden in the built program.
-- app/updater.py: updates are off, because the addresses there are those of Diburit.
-- app/install.py, app/setup_bridge.py, app/tray.py, app/popup.py, app/bridge/AppxManifest.xml, tools/version.txt:
-  the name and identifiers, so both programs can be installed side by side.
-- build.bat, tools/build.sh, .github/*, tests/*: build and tests of the new parts.
-- app/doctor.py, app/doctor_view.py: new. The automatic troubleshooter.
-- app/web.py, app/web/*, tests/test_web.py, tests/cdp.py: removed. Dialing from web pages
-  (the browser extension) is not part of Kol-Fax.
+- The whole program was rewritten from Python to C# and WPF (app/ui/*, app/build.ps1), with a new design.
+  It uses only what comes with Windows. The Python sources and their tests were removed.
+- app/fax/*: new. Documents sent as sound inside a phone call.
+- app/ui/core/Doctor.cs, app/ui/DoctorWindow.cs: the automatic troubleshooter, new in Kol-Fax.
+- Updates are off, because the addresses in Diburit are those of Diburit.
+- The name and identifiers were changed, so both programs can be installed side by side.
+- Dialing from web pages (the browser extension) is not part of Kol-Fax.
 - app/fax: when a document does not arrive whole, what was heard is kept in
   %LOCALAPPDATA%\KolFax\fax-heard.wav on this computer only.
-- app/contacts.py, app/bridge/*: fixes, and the Kol-Fax name.
-- app/look.py: new. app/main.py, app/popup.py, app/calls_view.py, app/suggest.py, app/fax_view.py, app.ico: new design.
+- app/bridge/*: fixes, and the Kol-Fax name.
   The credit is shown in Settings, under About.

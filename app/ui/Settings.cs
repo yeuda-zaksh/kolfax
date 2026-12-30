@@ -1,0 +1,131 @@
+// ההגדרות, באותו קובץ settings.json ובאותם שמות כמו בגרסה הקודמת.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Web.Script.Serialization;
+
+namespace KolFax.App
+{
+    public sealed class Settings
+    {
+        public List<string> Phones = new List<string>();
+        public string RingName = "צלצול 1", Announce = "off", KeySpeed = "רגיל", ThemeName = "dark", HoldName;
+        public bool ShowTech, KeepKeys, Big, RecordAll, Hold, Hush = true, ToldOldWindows;
+        public string NewsSeen = "", CallsWork = "", ToldCallBug = "";
+        public int[] AnswerKey;
+        public bool Unsaved;
+
+        readonly string _path;
+        Dictionary<string, object> _raw = new Dictionary<string, object>();
+
+        // הקובץ קיים ולא נקרא: ברירות המחדל כפי שהיו, כדי לדעת מה שונה מאז ולא לדרוס את השאר
+        Dictionary<string, string> _unread;
+
+        public Settings(string path)
+        {
+            _path = path;
+            var found = Read();
+            if (found != null) _raw = found;
+            Load();
+            if (found == null)
+            {
+                _unread = new Dictionary<string, string>();
+                foreach (var f in Fields()) _unread[f.Key] = Text(f.Value);
+            }
+        }
+
+        // null: הקובץ קיים ואי אפשר לקרוא אותו עכשיו. ריק: אין קובץ, או שהוא פגום
+        Dictionary<string, object> Read()
+        {
+            try { return Json.ParseObject(File.ReadAllText(_path)) ?? new Dictionary<string, object>(); }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            return new Dictionary<string, object>();
+        }
+
+        static string Text(object value) { return new JavaScriptSerializer().Serialize(value); }
+
+        void Load()
+        {
+            var phones = new List<string>();
+            foreach (var p in Json.List(_raw, "phones")) phones.Add(Convert.ToString(p));
+            Phones = phones;
+            RingName = Json.Str(_raw, "ring_name", RingName);
+            Announce = Json.Str(_raw, "announce", Announce);
+            KeySpeed = Json.Str(_raw, "key_speed", KeySpeed);
+            ThemeName = Json.Str(_raw, "theme", ThemeName);
+            HoldName = Json.Str(_raw, "hold_name", HoldMusic.Tunes[0]);
+            ShowTech = Json.Bool(_raw, "show_tech");
+            KeepKeys = Json.Bool(_raw, "keep_keys");
+            Big = Json.Bool(_raw, "big");
+            RecordAll = Json.Bool(_raw, "record_all");
+            Hold = Json.Bool(_raw, "hold");
+            Hush = Json.Bool(_raw, "hush", true);
+            ToldOldWindows = Json.Bool(_raw, "told_old_windows");
+            NewsSeen = Json.Str(_raw, "news_seen");
+            CallsWork = Json.Str(_raw, "calls_work");
+            ToldCallBug = Json.Str(_raw, "told_call_bug");
+            var key = new List<int>();
+            foreach (var n in Json.List(_raw, "answer_key"))
+            {
+                int v;
+                if (int.TryParse(Convert.ToString(n), out v)) key.Add(v);
+            }
+            if (key.Count == 2 && Hotkey.Valid(key[0], key[1])) AnswerKey = key.ToArray();
+        }
+
+        Dictionary<string, object> Fields()
+        {
+            return new Dictionary<string, object>
+            {
+                { "phones", Phones },
+                { "ring_name", RingName },
+                { "announce", Announce },
+                { "key_speed", KeySpeed },
+                { "theme", ThemeName },
+                { "hold_name", HoldName },
+                { "show_tech", ShowTech },
+                { "keep_keys", KeepKeys },
+                { "big", Big },
+                { "record_all", RecordAll },
+                { "hold", Hold },
+                { "hush", Hush },
+                { "told_old_windows", ToldOldWindows },
+                { "news_seen", NewsSeen },
+                { "calls_work", CallsWork },
+                { "told_call_bug", ToldCallBug },
+                { "answer_key", AnswerKey },
+            };
+        }
+
+        public void Save()
+        {
+            if (_unread != null)
+            {
+                var found = Read();
+                if (found == null) { Failed("the file cannot be read"); return; }
+                foreach (var f in Fields())
+                    if (Text(f.Value) != _unread[f.Key]) found[f.Key] = f.Value;
+                _raw = found;
+                _unread = null;
+                Load();
+            }
+            foreach (var f in Fields()) _raw[f.Key] = f.Value;
+            try
+            {
+                Json.Save(_path, _raw);         // כיבוי באמצע כתיבה לא מוחק את ההגדרות
+                Unsaved = false;
+            }
+            catch (IOException e) { Failed(e.Message); }
+            catch (UnauthorizedAccessException e) { Failed(e.Message); }
+        }
+
+        void Failed(string why)
+        {
+            if (!Unsaved) Log.Warn("settings were not saved: {0}", why);
+            Unsaved = true;
+        }
+    }
+}

@@ -1,14 +1,6 @@
 # Third-party software in the built program
 
-| Component | License |
-|---|---|
-| Python 3.12 | PSF License |
-| Tcl/Tk | Tcl/Tk License |
-| CustomTkinter | MIT |
-| darkdetect | BSD 3-Clause |
-| packaging | Apache 2.0 / BSD 2-Clause |
-| Pillow | MIT-CMU |
-| PyInstaller (bootloader) | GPL 2.0 with an exception that allows any license for the built program |
+The built program contains no third-party libraries. It runs on the .NET Framework that is part of Windows, which is not distributed with it.
 
 VB-CABLE by VB-Audio (https://vb-audio.com/Cable/) is not included. If the user turns on hold music and agrees, the program downloads the unmodified package from the author's site.
 

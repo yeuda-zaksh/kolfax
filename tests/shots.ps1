@@ -1,0 +1,14 @@
+# Renders the app screens against a fake phone into build\shots (no Bluetooth, nothing registered).
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+$out = "$root\build\shots"
+New-Item -ItemType Directory -Force $out | Out-Null
+$refs = @("$fw\WPF\PresentationFramework.dll", "$fw\WPF\PresentationCore.dll", "$fw\WPF\WindowsBase.dll", "$fw\System.Xaml.dll", "$fw\System.Drawing.dll",
+          "$fw\System.Web.Extensions.dll", "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll") | ForEach-Object { "/r:$_" }
+$bridge = "$root\app\bridge"
+$resources = @("$bridge\Voice.exe", "$bridge\Fax.exe", "$bridge\app.ico", "$root\app\whatsnew.txt", "$root\app\ui\Theme.xaml") | ForEach-Object { "/resource:$_,$(Split-Path -Leaf $_)" }
+$sources = @(Get-ChildItem "$root\app\ui\*.cs", "$root\app\ui\core\*.cs" | ForEach-Object { $_.FullName })
+& "$fw\csc.exe" /nologo /utf8output /codepage:65001 /platform:x64 /optimize+ /target:exe /main:Shots "/out:$out\KolFax.exe" $refs $resources $sources "$root\tests\Shots.cs"
+if ($LASTEXITCODE -ne 0) { throw "build failed" }
+& "$out\KolFax.exe" $out

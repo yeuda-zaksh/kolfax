@@ -1,43 +1,29 @@
 name: build
 on: [push, workflow_dispatch]
 permissions: { contents: read }
-env: { PYTHONUTF8: "1", NOPAUSE: "1" }
+env: { NOPAUSE: "1" }
 jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12", cache: pip }
       - run: cmd /c build.bat
       - uses: actions/upload-artifact@v4
         with: { name: KolFax, path: build/dist/*.exe, retention-days: 14 }
   test:
     runs-on: windows-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix: { t: [test_fax, test_doctor, test_app, test_units, test_line, test_more, test_view, test_window, test_theme, test_design, test_groups, test_keys, test_suggest, test_update, "test_fixes 1/2", "test_fixes 2/2", test_obex, shot] }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12", cache: pip }
-      - run: |
-          pip install -r requirements.txt
-          app/bridge/build.ps1
-          app/fax/build.ps1
-      - name: run
-        shell: bash
-        run: |
-          set -- ${{ matrix.t }}
-          cd tests; code=0; timeout 600 python "$1.py" $2 || code=$?
-          for f in result*.txt; do [ -f "$f" ] && { echo "== $f"; tail -150 "$f"; }; done
-          [ $code != 0 ] && [ -f ../app/log.txt ] && { echo "== app log"; tail -80 ../app/log.txt; }
-          exit $code
+      - name: logic and troubleshooter
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/run.ps1
+      - name: screenshots of the window against a fake phone
+        continue-on-error: true
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/shots.ps1
       - uses: actions/upload-artifact@v4
-        if: ${{ always() && matrix.t == 'shot' }}
-        with: { name: shots, path: tests/*.png, retention-days: 7 }
+        if: ${{ always() }}
+        with: { name: shots, path: build/shots/*.png, retention-days: 7 }
   modem:        # המודם לבדו, בזיכרון: בלי התקני קול ובלי התוכנה
     runs-on: windows-latest
     timeout-minutes: 10
@@ -71,6 +57,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: out }
       - run: |
-          cd out && mv KolFax/Setup.exe KolFax-Setup.exe && mv KolFax/Portable.exe KolFax-Portable.exe && (cd shots && zip -q ../shots.zip *.png)
+          cd out && mv KolFax/Setup.exe KolFax-Setup.exe && mv KolFax/Portable.exe KolFax-Portable.exe 
+          if [ -d shots ]; then (cd shots && zip -q ../shots.zip *.png); fi
           sha256sum *.exe | tee SHA256.txt
-          gh release create "build-${{ github.run_number }}" KolFax-Setup.exe KolFax-Portable.exe shots.zip SHA256.txt --target "${{ github.sha }}" --title "Kol-Fax build ${{ github.run_number }}" --notes "Tests: ${{ needs.test.result }}"
+          gh release create "build-${{ github.run_number }}" KolFax-Setup.exe KolFax-Portable.exe $(ls shots.zip 2>/dev/null) SHA256.txt --target "${{ github.sha }}" --title "Kol-Fax build ${{ github.run_number }}" --notes "Tests: ${{ needs.test.result }}"
