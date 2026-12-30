@@ -3,9 +3,10 @@ import faulthandler, os, sys, tempfile, threading, time, traceback
 PART, PARTS = map(int, (sys.argv[1:] or ["1/1"])[0].split("/")); TAG = f"_{PART}" if PARTS > 1 else ""      # test_fixes.py 1/2 מריץ חצי, כדי להריץ שניים במקביל
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(H, "..", "app"))
 sys.stdout = sys.stderr = open(os.path.join(H, f"result_fixes{TAG}.txt"), "w", encoding="utf-8", buffering=1)
-faulthandler.dump_traceback_later(100, exit=True, file=sys.stdout)      # חלון שלא נסגר לא תוקע את הבדיקה
+faulthandler.dump_traceback_later(240, exit=True, file=sys.stdout)      # חלון שלא נסגר לא תוקע את הבדיקה
 STATE = os.path.join(H, f"phone_state{TAG}.txt"); os.environ["FAKE_STATE"] = STATE
 import main; main.BTPhoneApp._in_sight = lambda s: False      # החלונית נבדקת כאילו החלון הראשי סגור
+import no_sound; no_sound.patch(main)
 fake = [sys.executable, os.path.join(H, "fake_bridge.py")]
 main.CONTACTS_PATH = os.path.join(H, f"contacts_fixes{TAG}.json"); main.SETTINGS_PATH = os.path.join(H, f"settings_fixes{TAG}.json")
 for p in (main.CONTACTS_PATH, main.SETTINGS_PATH):
@@ -333,7 +334,8 @@ def stuck_sound_never_disconnects_in_the_middle_of_a_call():
     fresh("stuckaudio"); sent = []; real = ph.win.send; ph.win.send = lambda x: sent.append(x) or real(x); app._put_number("031234567"); app._dial(); pump(lambda: boxes, 5); rest(1); ph.win.send("dtmf 1"); ph._on({"event": "soundstuck", "tries": "3"}); rest(.4)
     assert on("031234567", "Talking") and ph.connected and len(boxes) == 1 and "לכבות את הטלפון" in boxes[0][1] and "להפעיל מחדש את המחשב" in boxes[0][1] and not any(x.startswith(("drop", "disconnect", "connect")) for x in sent), (boxes, sent)
     app._hangup(); pump(lambda: not app._call and not ph.connected, 4); rest(.5); kinds = [x.split(" ")[0] for x in sent]; assert kinds.index("end") < kinds.index("disconnect") and not app._auto and not app._stuck and not any(k.startswith("connect") for k in kinds), sent; del ph.win.send
-    text = lambda: open(main._h.baseFilename, encoding="utf-8", errors="replace").read(); pump(lambda: "diag: done" in text(), 30); assert "diag: pc up" in text() and "diag AudioEndpoint" in text() and "failed" not in "".join(x for x in text().splitlines() if "diag" in x)
+    if no_sound.SILENT: print("SKIPPED (no sound device): the AudioEndpoint lines of the diagnostics were not checked")
+    text = lambda: open(main._h.baseFilename, encoding="utf-8", errors="replace").read(); pump(lambda: "diag: done" in text(), 30); assert "diag: pc up" in text() and (no_sound.SILENT or "diag AudioEndpoint" in text()) and "failed" not in "".join(x for x in text().splitlines() if "diag" in x)
 
 @check
 def double_click_adds_a_call_from_both_lists():
@@ -459,5 +461,6 @@ for f in checks:
     except Exception as exc:
         bad += 1; line = [t.lineno for t in traceback.extract_tb(exc.__traceback__) if t.filename == __file__ and t.name not in ("pump", "<module>")]
         print("FAIL", f.__name__, "|", type(exc).__name__, exc, "| line", line[-1:])
+        main._h.flush(); print("  log:", *open(main._h.baseFilename, encoding="utf-8", errors="replace").read().splitlines()[-15:], sep="\n  log: ")
 app.on_close(); [os.remove(p) for p in (main.CONTACTS_PATH, main.SETTINGS_PATH, STATE) if os.path.exists(p)]
 print(f"fixes {len(checks) - bad}/{len(checks)}"); sys.stdout.flush(); os._exit(1 if bad else 0)

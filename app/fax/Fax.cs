@@ -3,6 +3,7 @@
 // listen מאזין רק לרמקול של המחשב. ערוץ הקול של הטלפון נפתח רק בזמן שליחה.
 // Fax.exe [--folder <תיקייה>] [--rehearsal]    rehearsal: חזרה בלי טלפון, ברמקול ובעוצמה נמוכה
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -12,7 +13,7 @@ using KolFax;
 
 [assembly: AssemblyTitle("קול-פקס")]
 [assembly: AssemblyProduct("קול-פקס")]
-[assembly: AssemblyVersion("1.22.0.0")]
+[assembly: AssemblyVersion("1.23.0.0")]
 
 static class Fax
 {
@@ -23,6 +24,7 @@ static class Fax
     static bool rehearsal; static volatile bool hush = true; static volatile bool listening; static string folder, speakersId = ""; static int way, misses;
     static DateTime notBefore, nextLook;
     static int busy;                                // 0 פנוי, 1 שליחה, 2 הקלטה, 3 בדיקה
+    static int turn;                                // מספר השליחה. הכנה של שליחה שנעצרה לא נוגעת בזו שאחריה. תחת Gate
     static volatile bool noPhone, playing, canceled; static double seconds; static DateTime began;
 
     static string Esc(string s)
@@ -51,8 +53,13 @@ static class Fax
         link.Progress += delegate(double f, bool sending) { Emit("progress", "part", f.ToString("0.000", CultureInfo.InvariantCulture), "dir", sending ? "out" : "in", "letter", link.Letters); };
         link.SendFinished += delegate(bool ok, string why) { Finish(ok, why); };
         link.FileReceived += Save;
+        link.Unsaved += delegate(string message) { Emit("unsaved", "message", message); };
+        link.IncomingCancelled += delegate { Emit("incoming-cancel"); };
         link.ProbeHeard += delegate(int p, int n, int of) { Emit("probe", "speed", p, "heard", n, "of", of); };
-        link.LineHeard += KeepLine; ReadLine(); if (!rehearsal) Microphone.GiveBack(Mine("mic-muted.txt")); Speakers.GiveBack(Mine("speakers-muted.txt"));
+        link.LineHeard += KeepLine; ReadLine(); DropOldTape();
+        // מה שנשאר מושתק אחרי כיבוי או קריסה באמצע מסמך
+        try { if (!rehearsal) Microphone.GiveBack(Mine("mic-muted.txt")); } catch (Exception e) { Note("microphone: " + e.Message); }
+        try { Speakers.GiveBack(Mine("speakers-muted.txt")); } catch (Exception e) { Note("speakers: " + e.Message); }
         link.LetterCut += delegate(double f) { KeepLine(0); KeepTape(); Emit("cut", "part", f.ToString("0.000", CultureInfo.InvariantCulture)); };
         Emit("hello", "folder", folder);
         new Thread(Watch) { IsBackground = true }.Start();
@@ -91,8 +98,13 @@ static class Fax
     static void Begin(int kind, string path)
     {
         lock (State) if (!listening) { Emit("sent", "ok", false, "why", "nocall"); return; }
-        if (Interlocked.CompareExchange(ref busy, kind, 0) != 0) { Emit("sent", "ok", false, "why", "busy"); return; }
-        noPhone = playing = canceled = false;
+        int mine;
+        lock (Gate)
+        {
+            if (link.Receiving) { Emit("sent", "ok", false, "why", "receiving"); return; }
+            if (Interlocked.CompareExchange(ref busy, kind, 0) != 0) { Emit("sent", "ok", false, "why", "busy"); return; }
+            mine = ++turn; noPhone = playing = canceled = false;
+        }
         ThreadPool.QueueUserWorkItem(delegate
         {
             try
@@ -102,22 +114,30 @@ static class Fax
                 {
                     size = new FileInfo(path).Length; if (size > 20 << 20) throw new ArgumentException("size");
                     packed = Link.PackBest(Path.GetFileName(path), ReadOpen(path));
-                    if (packed.Length > Link.MaxBlob / 2) throw new ArgumentException("size");
+                    if (packed.Length > (kind == 2 ? Link.MaxLetter : Link.MaxBlob / 2)) throw new ArgumentException("size");
+                }
+                List<float[]> letter = null;
+                if (kind == 2)
+                {
+                    int speed; lock (Gate) speed = link.Partly(packed) ? 1 : link.LetterSpeed;
+                    Note("letter at p" + speed); letter = Link.BuildLetter(packed, speed);       // שניות ארוכות, ולכן בלי לנעול
                 }
                 lock (Gate)
                 {
-                    if (canceled || busy != kind) return;       // נעצר בזמן ההכנה
+                    if (canceled || turn != mine || busy != kind) return;       // נעצר בזמן ההכנה
+                    if (link.Receiving) { Finish(false, "receiving"); return; }
                     if (kind == 1) { link.SendPacked(packed); seconds = packed.Length * 8 / 1100.0; }
-                    else if (kind == 2) { int speed = link.Partly(packed) ? 1 : link.LetterSpeed; Note("letter at p" + speed); seconds = link.QueueLetter(packed, speed); }
+                    else if (kind == 2) seconds = link.QueueLetter(letter);
                     else { link.ResetProbe(); seconds = link.SendProbe(null, 3000); }
                     began = DateTime.Now; playing = true;
+                    Emit("sending", "kind", kind == 1 ? "send" : kind == 2 ? "letter" : "test", "size", size, "packed", packed == null ? 0 : packed.Length, "seconds", (int)Math.Ceiling(seconds));
                 }
-                Emit("sending", "kind", kind == 1 ? "send" : kind == 2 ? "letter" : "test", "size", size, "packed", packed == null ? 0 : packed.Length, "seconds", (int)Math.Ceiling(seconds));
             }
-            catch (ArgumentException) { Finish(false, "size"); }
-            catch (Exception e) { Note("prepare: " + e.Message); Finish(false, "read"); }
+            catch (ArgumentException) { Fail(mine, "size"); }
+            catch (Exception e) { Note("prepare: " + e.Message); Fail(mine, "read"); }
         });
     }
+    static void Fail(int mine, string why) { lock (Gate) if (turn == mine) Finish(false, why); }
 
     // גם מסמך שפתוח עכשיו ב-Word
     static byte[] ReadOpen(string path)
@@ -241,20 +261,70 @@ static class Fax
         catch (Exception e) { Note("line: " + e.Message); }
     }
     static readonly object TapeLock = new object();
+    // צלילים מתוך שיחה: לא נשמרים יותר מיום
+    static void DropOldTape()
+    {
+        try { if (File.Exists(TapePath) && DateTime.UtcNow - File.GetLastWriteTimeUtc(TapePath) > TimeSpan.FromDays(1)) File.Delete(TapePath); }
+        catch (Exception e) { Note("tape: " + e.Message); }
+    }
 
+    // חריגה מכאן: link מודיע "unsaved" כאן, ולשולח שהמסמך לא נשמר
     static void Save(string name, byte[] data)
     {
+        name = CleanName(name, 235 - folder.Length - 1 - 6);     // 6 ל-" (99)"
+        Directory.CreateDirectory(folder); string path = Path.Combine(folder, name);
+        for (int i = 2; File.Exists(path); i++) path = Path.Combine(folder, Path.GetFileNameWithoutExtension(name) + " (" + i + ")" + Path.GetExtension(name));
+        try { File.WriteAllBytes(path, data); }
+        catch (Exception) { try { File.Delete(path); } catch (Exception) { } throw; }
+        MarkFromOutside(path);
         lock (Gate) link.ClearTape();
         try { lock (TapeLock) File.Delete(TapePath); } catch (Exception) { }
+        Emit("received", "path", path, "size", data.Length, "risky", Array.IndexOf(Runnable, Path.GetExtension(path).ToLowerInvariant()) >= 0);
+    }
+
+    // קבצים שפתיחה שלהם יכולה להריץ משהו במחשב
+    static readonly string[] Runnable = (".exe .com .scr .pif .bat .cmd .vbs .vbe .js .jse .wsf .wsh .ps1 .msi .msp .msix .appx .appref-ms .application " +
+        ".lnk .url .scf .hta .cpl .msc .jar .reg .inf .chm .dll .iso .img .vhd .vhdx .gadget .settingcontent-ms .library-ms .search-ms .docm .xlsm .pptm").Split(' ');
+
+    // השם בא מהצד השני: בלי נתיב, בלי תווי בקרה ותווי כיוון (שמסתירים את הסיומת), לא שם שמור, ולא ארוך מדי
+    static string CleanName(string name, int most)
+    {
+        var b = new StringBuilder();
+        foreach (char c in name ?? "")
+        {
+            UnicodeCategory u = char.GetUnicodeCategory(c);
+            if (u != UnicodeCategory.Control && u != UnicodeCategory.Format && u != UnicodeCategory.LineSeparator && u != UnicodeCategory.ParagraphSeparator) b.Append(c);
+        }
+        name = b.ToString(); name = name.Substring(name.LastIndexOfAny(new[] { '\\', '/' }) + 1);
+        foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+        name = name.Trim(' ', '.'); if (name == "") name = "מסמך";
+        string stem = name.Split('.')[0].TrimEnd().ToUpperInvariant();
+        bool device = stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL" || stem == "CONIN$" || stem == "CONOUT$"
+            || stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && char.IsDigit(stem[3]);
+        if (device || name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) name = "_" + name;
+        most = Math.Max(20, Math.Min(120, most));
+        if (name.Length > most)
+        {
+            string ext = Path.GetExtension(name); if (ext.Length > 16) ext = "";
+            int keep = most - ext.Length; if (char.IsHighSurrogate(name[keep - 1])) keep--;
+            name = name.Substring(0, keep).TrimEnd(' ', '.') + ext;
+        }
+        return name;
+    }
+
+    // סימון "הגיע מבחוץ" (כמו בהורדה מהאינטרנט), כדי ש-Windows ו-Office ייזהרו. .NET הישן לא פותח זרם כזה בעצמו.
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string path, uint access, uint share, IntPtr security, uint how, uint flags, IntPtr template);
+    static void MarkFromOutside(string path)
+    {
         try
         {
-            name = Path.GetFileName(name.Replace('/', '\\').Replace(':', '_'));
-            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
-            name = name.Trim(' ', '.'); if (name == "") name = "מסמך";
-            Directory.CreateDirectory(folder); string path = Path.Combine(folder, name);
-            for (int i = 2; File.Exists(path); i++) path = Path.Combine(folder, Path.GetFileNameWithoutExtension(name) + " (" + i + ")" + Path.GetExtension(name));
-            File.WriteAllBytes(path, data); Emit("received", "path", path, "size", data.Length);
+            using (var h = CreateFileW(path + ":Zone.Identifier", 0x40000000, 0, IntPtr.Zero, 2, 0, IntPtr.Zero))
+            {
+                if (h.IsInvalid) { Note("zone: " + System.Runtime.InteropServices.Marshal.GetLastWin32Error()); return; }     // כונן בלי זרמים
+                using (var f = new FileStream(h, FileAccess.Write)) { byte[] z = Encoding.ASCII.GetBytes("[ZoneTransfer]\r\nZoneId=3\r\n"); f.Write(z, 0, z.Length); }
+            }
         }
-        catch (Exception e) { Emit("error", "cmd", "save", "message", e.Message); }
+        catch (Exception e) { Note("zone: " + e.Message); }
     }
 }

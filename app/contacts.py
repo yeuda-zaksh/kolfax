@@ -49,9 +49,19 @@ def outline(raw, cards=2):
     return " || ".join(" | ".join(hide(ln) for ln in p.split("\n")) for p in parts[:cards] + odd[:cards])
 
 
+def _decode(data):
+    """UTF-8, ואם זה קובץ בקידוד אחר אז cp1255. תו פגום בודד בתוך טקסט UTF-8 לא משנה את הקידוד."""
+    text = data.decode("utf-8", "replace")
+    bad = text.count("\ufffd")
+    if bad and sum(ch > "\x7f" for ch in text) - bad < bad:
+        return data.decode("cp1255", "replace")
+    return text
+
+
 def parse_vcards(raw):
     """מחזיר רשימת כרטיסים: {"name", "numbers", "kind", "time"}"""
-    text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
+    text = _decode(raw) if isinstance(raw, bytes) else raw
+    text = text.replace("\ufeff", "")       # סימן BOM בתחילת קובץ (גם באמצע, בקבצים שחוברו) מסתיר את BEGIN
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     lines = []
     for ln in text.split("\n"):
@@ -79,9 +89,9 @@ def parse_vcards(raw):
             cs = next((p.split("=", 1)[1] for p in params if p.startswith("CHARSET=")), "UTF-8")
             data = quopri.decodestring(val.encode("utf-8", "replace"))
             try:
-                val = data.decode(cs, "replace")
+                val = _decode(data) if cs.upper() == "UTF-8" else data.decode(cs, "replace")
             except LookupError:
-                val = data.decode("utf-8", "replace")
+                val = _decode(data)
         val = val.strip()
         if key == "FN":
             card["fn"] = val.replace("\\,", ",").replace("\\;", ";")
@@ -184,20 +194,33 @@ class ContactBook:
         self.path = path
         self.unsaved = False        # הכונן מנותק, והשמירה מחכה שהוא יחזור
         self._index = {}            # טלפון -> (מספר -> שם, 9 ספרות אחרונות -> שם)
-        self.data = {"version": 2, GENERAL: [], "phones": {},
-                     "groups": {},      # שם -> {"ring", "record"}
-                     "people": {}}      # מספר -> {"group", "ring", "record"}. לפי מספר, כדי שקריאה חוזרת מהטלפון לא תמחק
+        self.data = self._empty()
+        self._unread = not self._load()     # הקובץ לא נקרא: לא שומרים מעליו עד שקריאה תצליח
+        self.unsaved = self._unread         # כך התוכנה הראשית ממשיכה לנסות
+
+    @staticmethod
+    def _empty():
+        return {"version": 2, GENERAL: [], "phones": {},
+                "groups": {},      # שם -> {"ring", "record"}
+                "people": {}}      # מספר -> {"group", "ring", "record"}. לפי מספר, כדי שקריאה חוזרת מהטלפון לא תמחק
+
+    def _load(self):
+        """קורא את הקובץ לתוך self.data. False כשאי אפשר לקרוא אותו כרגע."""
         try:
-            with open(path, encoding="utf-8") as fh:
+            with open(self.path, encoding="utf-8") as fh:
                 d = json.load(fh)
-        except FileNotFoundError:
-            return
-        except (OSError, ValueError):
+        except FileNotFoundError:       # כשכל התיקייה איננה, הכונן מנותק ולא ידוע אם יש קובץ
+            return os.path.isdir(os.path.dirname(os.path.abspath(self.path)))
+        except ValueError:
             try:                        # קובץ פגום: שומרים אותו בצד ולא דורסים
-                os.replace(path, path + ".bad")
+                os.replace(self.path, self.path + ".bad")
             except OSError:
-                pass
-            return
+                return False
+            return True
+        except OSError as exc:          # תקלה זמנית (נעול, כונן מנותק): הקובץ כנראה תקין
+            if not self.unsaved:
+                log.warning("contacts were not read: %s", exc)
+            return False
         if isinstance(d, list):         # הפורמט הישן
             self.data[GENERAL] = [{"name": c["name"], "number": c["number"]} for c in d]
         elif isinstance(d, dict):
@@ -212,9 +235,35 @@ class ContactBook:
                 if fake:
                     fake.sort(key=lambda c: c["time"])
                     p["calls"] = [c for c in p["calls"] if c["time"] <= late] + [{**c, "time": ""} for c in fake]
+        return True
+
+    def _reread(self):
+        """קריאה חוזרת של קובץ שלא נקרא, בצירוף מה שהצטבר בינתיים בזיכרון."""
+        mine, self.data = self.data, self._empty()
+        if not self._load():
+            self.data = mine
+            return False
+        self._unread = False
+        d = self.data
+        d[GENERAL] += [c for c in mine[GENERAL] if c not in d[GENERAL]]
+        d["groups"].update(mine["groups"])
+        d["people"].update(mine["people"])
+        for mac, m in mine["phones"].items():
+            p = self._phone(mac)
+            p["name"], p["phone"] = m["name"] or p["name"], m["phone"] or p["phone"]
+            p["added"] += [c for c in m["added"] if c not in p["added"]]
+            p["edits"].update(m["edits"])
+            seen = {(c["kind"], norm(c["number"]), c["time"]) for c in p["calls"]}
+            new = [c for c in m["calls"] if (c["kind"], norm(c["number"]), c["time"]) not in seen]
+            if new:
+                p["calls"] = newest_first(new + p["calls"])[:KEEP]
+        return True
 
     def save(self):
         self._index = {}
+        if self._unread and not self._reread():
+            self.unsaved = True
+            return
         tmp = self.path + ".tmp"
         try:
             with open(tmp, "w", encoding="utf-8") as fh:

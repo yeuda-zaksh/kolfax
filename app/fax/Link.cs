@@ -14,7 +14,10 @@ namespace KolFax
     public sealed class Link
     {
         public const int Chunk = 48, Header = 4, MaxBlob = 65000 * Chunk;
-        const byte Hello = 1, Ack = 2, Poll = 3, Cancel = 4, Letter = 5;
+        const byte Hello = 1, Ack = 2, Poll = 3, Cancel = 4, Letter = 5, Refuse = 6;   // Refuse: כל המסמך הגיע אבל לא נשמר
+        public const int MaxLetter = 32 * 1024;        // מעבר לזה ההקלטה ארוכה מרבע שעה, והכנתה נמשכת דקות
+        const int MaxStalls = 10;                      // חלונות רצופים בלי שום התקדמות
+        const int Patience = 45000;                    // ms בלי כלום מהשולח (יותר מחלון שלם במהירות האיטית), ואז המסמך ננטש
         const int ProbeSession = 15;
         const int Ms = Modem.Rate / 1000;
         const int Gap = 40 * Ms, AckDelay = 120 * Ms, AckTimeout = 3600 * Ms, MaxSilentTries = 12;
@@ -22,7 +25,9 @@ namespace KolFax
         enum State { Idle, Greeting, Sending, Waiting }
 
         public event Action<string> Log = delegate { };
-        public event Action<string, byte[]> FileReceived = delegate { };
+        public event Action<string, byte[]> FileReceived = delegate { };     // זורק חריגה: המסמך לא נשמר
+        public event Action<string> Unsaved = delegate { };                  // הגיע כולו ולא נפתח או לא נשמר
+        public event Action IncomingCancelled = delegate { };                // מסמך שהיה בדרך ננטש
         public event Action<bool, string> SendFinished = delegate { };
         public event Action<double, bool> Progress = delegate { };       // fraction, sending
         public event Action<int, int, int> ProbeHeard = delegate { };    // profile, received, sent
@@ -35,13 +40,17 @@ namespace KolFax
         // sender
         State state = State.Idle;
         byte[] blob; uint blobCrc; byte session; bool[] acked; int ackedCount, lowest;
-        int window; long deadline; int silentTries;
+        int window; long deadline; int silentTries, stalls, marked;
+        readonly int nonce = (Guid.NewGuid().GetHashCode() & 0xFFFF) | 1;      // מבדיל את ה-Hello שלנו משל הצד השני
         int profile = 3, holdUp, penalty = 2;
         readonly List<int[]> inFlight = new List<int[]>();     // first chunk, count
 
         // receiver
         byte[] inBlob; bool[] have; int haveCount; uint inCrc; byte inSession; int inLength; int inWindow;
         long ackAt = -1; bool delivered; double heardSnr;
+        long inLive = -1;                                   // מתי נשמע לאחרונה השולח של מסמך שעוד לא שלם
+        sealed class Delivery { public volatile int Verdict; }      // 0 נשמר עכשיו, 1 נשמר, 2 נכשל
+        Delivery delivery;
 
         readonly int[] probeHeard = new int[Modem.Profiles.Length];
         readonly HashSet<int> probeSeen = new HashSet<int>();
@@ -61,6 +70,8 @@ namespace KolFax
         // from then on packets that are heard but not read keep it going.
         public bool Arriving { get { return lastHeard >= 0 && clock - Math.Max(lastHeard, lastSync) < (delivered ? 2500 : 5000) * Ms; } }
         public bool Sending { get { return state != State.Idle; } }
+        // מסמך בדרך אלינו, או שהגיע ועוד לא אושר לשולח. בזמן הזה שליחה שלנו הייתה מפילה אותו.
+        public bool Receiving { get { return inLive >= 0 || ackAt >= 0 || delivered && delivery.Verdict == 0; } }
         public bool Quiet { get { return output.Count == 0; } }
         public int CurrentProfile { get { return profile; } }
 
@@ -111,7 +122,7 @@ namespace KolFax
             foreach (Packet p in found)
             {
                 lastSync = clock; taping = true;
-                if (p.Body == null) { unread++; Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0} broken", p.Profile.Id, p.Sync, p.Snr)); continue; }
+                if (p.Body == null) { unread++; if (inLive >= 0) inLive = clock; Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0} broken", p.Profile.Id, p.Sync, p.Snr)); continue; }
                 Log(string.Format("heard p{0} sync={1:0.00} snr={2:0.0}", p.Profile.Id, p.Sync, p.Snr));
                 lastHeard = clock; unread = 0;
                 if (p.Profile.Id == 0) { heardSnr = p.Snr; if (!Sending) LineHeard(p.Snr); OnControl(p.Body); } else OnData(p.Profile, p.Body);
@@ -135,7 +146,7 @@ namespace KolFax
             blob = packed; blobCrc = Modem.Crc32(blob, blob.Length);
             session = (byte)(blobCrc % 15);
             acked = new bool[(blob.Length + Chunk - 1) / Chunk]; ackedCount = 0; lowest = 0;
-            window = 0; silentTries = 0; profile = 3; holdUp = 0; penalty = 2;
+            window = 0; silentTries = 0; stalls = 0; marked = 0; profile = 3; holdUp = 0; penalty = 2;
             state = State.Greeting;
             Log(string.Format("send {0} bytes, chunks {1}", blob.Length, acked.Length));
             Greet();
@@ -144,13 +155,25 @@ namespace KolFax
         void Greet()
         {
             var b = new byte[16];
-            b[0] = Hello; b[1] = session; Put(b, 2, (uint)blob.Length); Put(b, 6, blobCrc);
+            b[0] = Hello; b[1] = session; Put(b, 2, (uint)blob.Length); Put(b, 6, blobCrc); b[10] = (byte)nonce; b[11] = (byte)(nonce >> 8);
             SendControl(b);
             deadline = clock + QueueLength() + AckTimeout;
         }
 
         // The call is over: drop everything that waits to be played or answered.
-        public void HangUp() { output.Clear(); outPos = 0; ackAt = -1; lastHeard = lastSync = -1; unread = 0; state = State.Idle; if (delivered) { inBlob = null; delivered = false; } }     // a whole document may be sent again in the next call; half of one is kept
+        public void HangUp()                        // a whole document may be sent again in the next call; half of one is kept
+        {
+            output.Clear(); outPos = 0; ackAt = -1; lastHeard = lastSync = -1; unread = 0; state = State.Idle;
+            if (delivered) { inBlob = null; delivered = false; }
+            waiting.Clear(); inFlight.Clear(); blob = null; acked = null; inWindow = 0; Letters = false;
+            if (inLive >= 0) { inLive = -1; IncomingCancelled(); }
+        }
+        void Abandon()
+        {
+            if (inLive < 0) return;
+            inLive = -1; ackAt = -1; lastHeard = lastSync = -1; unread = 0; Log("incoming abandoned");
+            IncomingCancelled();
+        }
         public void Silence() { output.Clear(); outPos = 0; }
         public void Stop()
         {
@@ -193,11 +216,13 @@ namespace KolFax
             if (lastSync >= 0 && clock - lastSync > 4000 * Ms && !Hearing)
             {
                 lastSync = -1; bool nothing = Unread; unread = 0;
+                if (Letters) inLive = -1;           // ההקלטה נגמרה
                 if (nothing && !Sending && (inBlob == null || delivered)) { LetterCut(0); return; }
                 if (Letters && !Sending && inBlob != null && !delivered) LetterCut(Math.Min(0.99, (double)(haveCount + parity.Count) / have.Length));
             }
+            if (inLive >= 0 && clock - inLive > (long)Patience * Ms && !Hearing) Abandon();
             if (state == State.Idle || clock < deadline || Hearing) return;
-            if (++silentTries > MaxSilentTries) { state = State.Idle; SendFinished(false, "no answer"); return; }
+            if (++silentTries > MaxSilentTries) { GiveUp("no answer"); return; }
             if (state == State.Greeting) { Greet(); return; }
             // Two polls unanswered: the other side may not even hear us at this level of quality.
             if (silentTries == 3) Slower();
@@ -209,6 +234,12 @@ namespace KolFax
         static int StartSpeed(double snr) { return snr >= 11.5 ? 5 : snr >= 8.7 ? 4 : snr >= 6.3 ? 3 : snr >= 4.9 ? 2 : 1; }
 
         void Slower() { if (profile > 1) { profile--; holdUp = penalty; penalty = Math.Min(16, penalty * 2); } }
+
+        void GiveUp(string why)
+        {
+            output.Clear(); outPos = 0; SendControl(new byte[] { Cancel, session });
+            state = State.Idle; SendFinished(false, why);
+        }
 
         void OnAck(byte[] b)
         {
@@ -230,6 +261,8 @@ namespace KolFax
             foreach (var f in inFlight) for (int i = 0; i < f[1]; i++) if (!acked[f[0] + i]) { lost++; break; }
             double share = (double)lost / inFlight.Count;
             Log(string.Format("window {0}: lost {1}/{2}", window, lost, inFlight.Count));
+            // אישורים שמגיעים ונתונים שלא: בלי התקדמות אין טעם לשדר לנצח
+            if (ackedCount > marked) { marked = ackedCount; stalls = 0; } else if (++stalls >= MaxStalls) { GiveUp("weak"); return; }
             if (share > 0.35) { Slower(); if (b[21] > 0) profile = Math.Min(profile, StartSpeed(b[21] / 10.0)); }      // straight to what the line can carry now
             else if (holdUp > 0) holdUp--;
             else if (share <= 0.1 && profile < Modem.Profiles.Length - 1) profile++;
@@ -241,17 +274,25 @@ namespace KolFax
         void OnControl(byte[] b)
         {
             if (b[0] == Ack) { OnAck(b); return; }
-            if (Sending) return;                        // our own echo, or both sides sending
+            if (b[0] == Refuse) { if (Sending && b[1] == session) { output.Clear(); outPos = 0; state = State.Idle; SendFinished(false, "unsaved"); } return; }
+            if (Sending)                                // our own echo, or both sides sending
+            {
+                if (state != State.Greeting || b[0] != Hello || !Yields(b)) return;
+                output.Clear(); outPos = 0; state = State.Idle; Log("both sides sent at once, giving way");
+                SendFinished(false, "collision");
+            }
             if (b[0] == Hello || b[0] == Letter)
             {
                 int length = (int)Get(b, 2); uint crc = Get(b, 6);
                 if (length <= 0 || length > MaxBlob) return;
-                if (inBlob == null || inCrc != crc || inLength != length)       // same file again: continue where it stopped
+                // same file again: continue where it stopped. After a failed save: from the start.
+                if (inBlob == null || inCrc != crc || inLength != length || delivered && delivery.Verdict == 2)
                 {
                     inLength = length; inCrc = crc; inSession = b[1]; delivered = false; haveCount = 0; parity.Clear();
                     have = new bool[(length + Chunk - 1) / Chunk]; inBlob = new byte[have.Length * Chunk];
                     Log(string.Format("incoming {0} bytes", length));
                 }
+                if (!delivered) inLive = clock;
                 if (b[0] == Letter)                             // nobody is there to answer
                 {
                     foreach (var early in waiting) if (early[0] >> 4 == inSession) OnLetterPart(early);
@@ -260,8 +301,19 @@ namespace KolFax
                 Letters = false; inWindow = 0;
                 ackAt = clock + AckDelay;
             }
-            else if (b[0] == Poll && inBlob != null && b[1] == inSession) { inWindow = b[2]; ackAt = clock + AckDelay; }
-            else if (b[0] == Cancel && inBlob != null && b[1] == inSession) { ackAt = -1; Log("cancelled by sender"); }
+            else if (b[0] == Poll && inBlob != null && b[1] == inSession) { inWindow = b[2]; ackAt = clock + AckDelay; if (!delivered) inLive = clock; }
+            else if (b[0] == Cancel && inBlob != null && b[1] == inSession) { ackAt = -1; Log("cancelled by sender"); Abandon(); }
+        }
+        // שני הצדדים שלחו יחד: אחד מוותר ומקבל קודם. לפי סכום הביקורת, ואחריו האורך והמספר האקראי.
+        // Hello בלי מספר אקראי בא מגרסה ישנה, שלא תוותר, ולכן מוותרים אנחנו.
+        bool Yields(byte[] b)
+        {
+            int theirs = b[10] | b[11] << 8;
+            if (theirs == nonce) return false;          // ההד של עצמנו
+            if (theirs == 0) return true;
+            uint crc = Get(b, 6); if (crc != blobCrc) return blobCrc < crc;
+            int length = (int)Get(b, 2); if (length != blob.Length) return blob.Length < length;
+            return nonce < theirs;
         }
 
         void OnData(Profile p, byte[] b)
@@ -271,6 +323,7 @@ namespace KolFax
             if (Sending) return;
             if (b[1] == LetterMark) { if (inBlob == null || s != inSession) { if (waiting.Count < 400) waiting.Add(b); } else OnLetterPart(b); return; }
             if (inBlob == null || s != inSession) return;
+            if (!delivered) inLive = clock;
             int first = b[2] | b[3] << 8, per = (p.BodyBytes - Header) / Chunk;
             for (int i = 0; i < per && first + i < have.Length; i++)
                 if (!have[first + i]) { have[first + i] = true; haveCount++; Array.Copy(b, Header + i * Chunk, inBlob, (first + i) * Chunk, Chunk); }
@@ -290,22 +343,24 @@ namespace KolFax
                 Log("file checksum failed, starting over");
                 Array.Clear(have, 0, have.Length); haveCount = 0; return;
             }
-            delivered = true;
-            if (UnpackAside) System.Threading.ThreadPool.QueueUserWorkItem(delegate { Open(exact); }); else Open(exact);
+            delivered = true; inLive = -1;
+            var d = delivery = new Delivery();
+            if (UnpackAside) System.Threading.ThreadPool.QueueUserWorkItem(delegate { Open(exact, d); }); else Open(exact, d);
         }
         public bool Letters { get; private set; }    // the document arriving now is a recording
         public bool UnpackAside;            // unpacking takes about a second; do not hold the sound up meanwhile
-        void Open(byte[] exact)
+        void Open(byte[] exact, Delivery d)
         {
-            string name; byte[] data;
-            try { Unpack(exact, out name, out data); }
-            catch (Exception e) { Log("unpack failed: " + e.Message); return; }
-            FileReceived(name, data);
+            try { string name; byte[] data; Unpack(exact, out name, out data); FileReceived(name, data); d.Verdict = 1; }
+            catch (Exception e) { d.Verdict = 2; Log("not saved: " + e.Message); Unsaved(e.Message); }
         }
 
         void SendAck()
         {
             if (inBlob == null || Sending) return;
+            // האישור האחרון יוצא רק אחרי שהמסמך נשמר; אם לא נשמר, השולח שומע על כך
+            if (delivered && delivery.Verdict == 0) { ackAt = clock + 200 * Ms; return; }
+            if (delivered && delivery.Verdict == 2) { SendControl(new byte[] { Refuse, inSession }); return; }
             var b = new byte[22];
             int first = 0;
             while (first < have.Length && have[first]) first++;
@@ -332,29 +387,40 @@ namespace KolFax
         public bool Incomplete { get { return Unread || Letters && inBlob != null && !delivered && taping; } }
         // Part of this very document was already heard here, and the rest did not make it.
         public bool Partly(byte[] packed) { return inBlob != null && !delivered && haveCount + parity.Count > 0 && inLength == packed.Length && inCrc == Modem.Crc32(packed, packed.Length); }
-        public double QueueLetter(byte[] packed, int speed)
+        public double QueueLetter(byte[] packed, int speed) { return QueueLetter(BuildLetter(packed, speed)); }
+        public double QueueLetter(List<float[]> sounds)
         {
-            if (packed.Length > MaxBlob / 2) throw new ArgumentException("file too large");
+            foreach (var x in sounds) output.Enqueue(x);
+            return (double)QueueLength() / Modem.Rate;
+        }
+        // ההכנה נמשכת שניות, ואינה נוגעת במצב: אפשר (ורצוי) לקרוא לה בלי לנעול
+        public static List<float[]> BuildLetter(byte[] packed, int speed)
+        {
+            if (packed.Length > MaxLetter) throw new ArgumentException("file too large");
+            var o = new List<float[]>();
+            Action<float[]> play = delegate(float[] x) { o.Add(x); o.Add(new float[Gap]); };
             uint crc = Modem.Crc32(packed, packed.Length); byte s = (byte)(crc % 15);
             var hello = new byte[16]; hello[0] = Letter; hello[1] = s; Put(hello, 2, (uint)packed.Length); Put(hello, 6, crc);
             int k = (packed.Length + Chunk - 1) / Chunk;
             Profile p = Modem.Profiles[speed]; int per = (p.BodyBytes - Header) / Chunk, total = k + Math.Max(8, (k + 4) / 5);
             total = (total + per - 1) / per * per; int often = Math.Max(4, (int)(16.0 * Modem.Rate / p.PacketSamples));       // a hello every 16 s
             var padded = new byte[k * Chunk]; Array.Copy(packed, padded, packed.Length);
-            output.Enqueue(new float[400 * Ms]);
+            var greeting = new byte[Modem.Profiles[0].BodyBytes]; Array.Copy(hello, greeting, hello.Length);
+            float[] said = Modem.Send(Modem.Profiles[0], greeting);
+            o.Add(new float[400 * Ms]);
             for (int i = 0, first = 0; first < total; i++, first += per)
             {
-                if (i % often == 0) SendControl(hello);
+                if (i % often == 0) play(said);
                 var b = new byte[p.BodyBytes];
                 b[0] = (byte)(s << 4); b[1] = LetterMark; b[2] = (byte)first; b[3] = (byte)(first >> 8);
                 for (int c = 0; c < per; c++)
                     if (first + c < k) Array.Copy(padded, (first + c) * Chunk, b, Header + c * Chunk, Chunk);
                     else for (int d = 0; d < k; d++) AddTimes(b, Header + c * Chunk, padded, d * Chunk, Factor(first + c, d));
-                Play(Modem.Send(p, b));
+                play(Modem.Send(p, b));
             }
-            SendControl(hello);
-            output.Enqueue(new float[400 * Ms]);
-            return (double)QueueLength() / Modem.Rate;
+            play(said);
+            o.Add(new float[400 * Ms]);
+            return o;
         }
 
         void OnLetterPart(byte[] b)
@@ -474,22 +540,40 @@ namespace KolFax
         // ---- packing: [deflated?][name length][name][data] ----
         // Word and other Office files are taken apart and packed by content (3), anything
         // else directly (2); the ordinary way stays when neither is smaller.
+        // A packed body (1-3) ends with "KFC1" and the CRC of what it unpacks to. An older copy
+        // stops reading where the packed data ends, so it never sees them.
+        public const int MaxOpen = Squeeze.MaxOpen;     // גודל המסמך הפרוס, לכל היותר
         public static byte[] PackBest(string name, byte[] data)
         {
             byte[] best = Pack(name, data); int head = 2 + best[1];
+            uint check = Modem.Crc32(data, data.Length);
+            uint check3 = 0;
             for (int kind = 2; kind <= 3; kind++)
             {
                 byte[] z = null;
                 try
                 {
-                    if (kind == 3 && data.Length > 4 && data[0] == 'P' && data[1] == 'K') { z = Squeeze.PackZip(data); if (z != null && !Squeeze.SameParts(data, Squeeze.UnpackZip(z))) z = null; }
+                    if (kind == 3 && data.Length > 4 && data[0] == 'P' && data[1] == 'K')
+                    {
+                        z = Squeeze.PackZip(data);
+                        if (z != null) { byte[] parts = Squeeze.Unpack(z); if (!Squeeze.SameParts(data, Squeeze.BuildZip(parts))) z = null; else check3 = Modem.Crc32(parts, parts.Length); }
+                    }
                     if (kind == 2 && data.Length < 1 << 20) z = Squeeze.Pack(data);
                 }
                 catch (InvalidDataException) { }        // looked like a zip but is not one
                 if (z == null || head + z.Length >= best.Length) continue;
                 var r = new byte[head + z.Length]; Array.Copy(best, r, head); r[0] = (byte)kind; Array.Copy(z, 0, r, head, z.Length); best = r;
             }
-            return best;
+            if (best[0] == 0) return best;              // לא דחוס: ה-CRC של החבילה מכסה את התוכן עצמו
+            var sealedUp = new byte[best.Length + 8]; Array.Copy(best, sealedUp, best.Length);
+            Put(sealedUp, best.Length, Seal); Put(sealedUp, best.Length + 4, best[0] == 3 ? check3 : check);
+            return sealedUp;
+        }
+        const uint Seal = 0x3143464B;                   // "KFC1"
+        static void Verify(byte[] r, byte[] content)
+        {
+            if (r.Length >= 10 && Get(r, r.Length - 8) == Seal && Get(r, r.Length - 4) != Modem.Crc32(content, content.Length))
+                throw new InvalidDataException("content checksum");
         }
         public static byte[] Pack(string name, byte[] data)
         {
@@ -511,7 +595,7 @@ namespace KolFax
             if (r[0] >= 2)
             {
                 var z = new byte[r.Length - 2 - n]; Array.Copy(r, 2 + n, z, 0, z.Length);
-                data = r[0] == 3 ? Squeeze.UnpackZip(z) : Squeeze.Unpack(z); return;
+                data = Squeeze.Unpack(z); Verify(r, data); if (r[0] == 3) data = Squeeze.BuildZip(data); return;
             }
             var src = new MemoryStream(r, 2 + n, r.Length - 2 - n);
             var dst = new MemoryStream();
@@ -523,12 +607,13 @@ namespace KolFax
                     while ((k = z.Read(buf, 0, buf.Length)) > 0)
                     {
                         dst.Write(buf, 0, k);
-                        if (dst.Length > 200L << 20) throw new InvalidDataException("too large");
+                        if (dst.Length > MaxOpen) throw new InvalidDataException("too large");
                     }
                 }
             }
             else src.CopyTo(dst);
             data = dst.ToArray();
+            if (r[0] == 1) Verify(r, data);
         }
 
         static void Put(byte[] b, int o, uint v) { for (int i = 0; i < 4; i++) b[o + i] = (byte)(v >> (8 * i)); }

@@ -27,6 +27,7 @@ assert not any("YAHBDK" in t for t in texts(app)); app._open_options(); rest(.3)
 # השתקת הרמקול: נשלחת לרכיב, וכיבוי בהגדרות נשמר
 said = []; app._fax.fax.say = lambda t, start=True: said.append(t) or True
 app._fax.event({"event": "hello", "folder": ""}); app._open_options(); app._options_win.hush.toggle(); assert said == ["hush on", "hush off"] and app._load_settings()["hush"] is False; app._close_options()
+ph.win.send("ring"); pump(app, lambda: app._call); app._answer(); pump(app, lambda: app._fax.ready)      # קבלה מוצגת רק בתוך שיחה
 app._fax.event({"event": "hush", "on": "True"}); app._fax.event({"event": "progress", "part": "0.3", "dir": "in", "letter": "True"}); assert "מושתקים" in app._fax.text.cget("text")
 app.on_close(); [os.remove(p) for p in (main.CONTACTS_PATH, main.SETTINGS_PATH) if os.path.exists(p)]
 print("design ALL OK")

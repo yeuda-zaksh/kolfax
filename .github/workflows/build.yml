@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: { t: [test_fax, test_app, test_units, test_line, test_more, test_view, test_window, test_theme, test_design, test_groups, test_keys, test_suggest, test_web, test_update, "test_fixes 1/2", "test_fixes 2/2", test_obex, shot] }
+      matrix: { t: [test_fax, test_doctor, test_app, test_units, test_line, test_more, test_view, test_window, test_theme, test_design, test_groups, test_keys, test_suggest, test_update, "test_fixes 1/2", "test_fixes 2/2", test_obex, shot] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,14 +32,38 @@ jobs:
         run: |
           set -- ${{ matrix.t }}
           cd tests; code=0; timeout 600 python "$1.py" $2 || code=$?
-          for f in result*.txt; do [ -f "$f" ] && { echo "== $f"; tail -60 "$f"; }; done
+          for f in result*.txt; do [ -f "$f" ] && { echo "== $f"; tail -150 "$f"; }; done
+          [ $code != 0 ] && [ -f ../app/log.txt ] && { echo "== app log"; tail -80 ../app/log.txt; }
           exit $code
       - uses: actions/upload-artifact@v4
         if: ${{ always() && matrix.t == 'shot' }}
         with: { name: shots, path: tests/*.png, retention-days: 7 }
+  modem:        # המודם לבדו, בזיכרון: בלי התקני קול ובלי התוכנה
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: send a document over a bad line
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          foreach ($t in 'TwoWay', 'LetterDrop') {
+            & $csc /nologo /utf8output /codepage:65001 /platform:x64 /optimize+ /r:System.IO.Compression.dll "/resource:app\fax\word.bin,word.bin" "/out:$t.exe" app\fax\Modem.cs app\fax\Squeeze.cs app\fax\Link.cs "tests\$t.cs"
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          foreach ($a in @(@('0', '0'), @('0.05', '1'), @('0.1', '2'))) {     # רעש, קפיצות לשנייה
+            ./TwoWay.exe $a[0] $a[1]
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          foreach ($speed in 1, 2, 3) {
+            ./LetterDrop.exe make $speed letter.raw
+            if ($LASTEXITCODE) { exit 1 }
+            ./LetterDrop.exe read letter.raw
+            if ($LASTEXITCODE) { exit 1 }
+          }
   publish:
-    needs: [build, test]
-    if: ${{ always() && needs.build.result == 'success' && github.ref == 'refs/heads/main' }}
+    needs: [build, test, modem]
+    if: ${{ github.ref == 'refs/heads/main' }}      # בלי always(): רק כשהבנייה וכל הבדיקות הצליחו
     runs-on: ubuntu-latest
     permissions: { contents: write }
     env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }

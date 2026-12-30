@@ -17,5 +17,5 @@ if not "%NOPAUSE%"=="1" pause
 exit /b 1
 :make
 set "b=%~dp0app\bridge"
-python -m PyInstaller --noconfirm --onefile --windowed --name %1 --icon "%b%\app.ico" --version-file "%~dp0tools\version.txt" --collect-data customtkinter --add-data "%b%\HfpBridge.exe;bridge" --add-data "%b%\Voice.exe;bridge" --add-data "%b%\Fax.exe;bridge" --add-data "%b%\AppxManifest.xml;bridge" --add-data "%b%\logo.png;bridge" --add-data "%b%\app.ico;bridge" --add-data "%~dp0app\web;web" --add-data "%~dp0app\whatsnew.txt;." %2 %3 --paths app --distpath build\dist --workpath build\%1 --specpath build\%1 app\main.py
+python -m PyInstaller --noconfirm --onefile --windowed --name %1 --icon "%b%\app.ico" --version-file "%~dp0tools\version.txt" --collect-data customtkinter --add-data "%b%\HfpBridge.exe;bridge" --add-data "%b%\Voice.exe;bridge" --add-data "%b%\Fax.exe;bridge" --add-data "%b%\AppxManifest.xml;bridge" --add-data "%b%\logo.png;bridge" --add-data "%b%\app.ico;bridge" --add-data "%~dp0app\whatsnew.txt;." %2 %3 --paths app --distpath build\dist --workpath build\%1 --specpath build\%1 app\main.py
 exit /b %errorlevel%

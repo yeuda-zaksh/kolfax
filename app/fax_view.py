@@ -2,7 +2,7 @@
 import os
 import subprocess
 import sys
-from tkinter import filedialog
+from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
@@ -17,6 +17,10 @@ WHY = {
     "size": "הקובץ גדול מדי. אפשר לשלוח עד מגה וחצי בערך.",
     "read": "לא הצלחתי לקרוא את הקובץ. אם הוא פתוח בתוכנה אחרת, סגור אותו ונסה שוב.",
     "busy": "עוד שליחה בדרך.",
+    "receiving": "מסמך מתקבל עכשיו. חכה שיסתיים, ואז שלח שוב.",
+    "collision": "גם הצד השני שלח באותו רגע. קבל קודם את המסמך שלו, ואז שלח שוב.",
+    "weak": "הקו חלש מדי, והמסמך לא עובר. קרב את הטלפון למחשב ונסה שוב. שליחה חוזרת תמשיך מהמקום שנעצרה.",
+    "unsaved": "המסמך הגיע לצד השני, אבל לא נשמר אצלו. בקש ממנו לבדוק שיש מקום פנוי בדיסק, ושלח שוב.",
 }
 MISSING = "רכיב המסמכים חסר או לא נפתח. התקן את התוכנה מחדש."
 SPEEDS = 5
@@ -36,6 +40,7 @@ class FaxPage:
         self.kind = ""                          # מה נשלח עכשיו: send / letter / test
         self.total, self.last, self.folder, self.heard, self.incoming = 0, "", "", {}, False
         self.quiet = False                      # הרמקול מושתק עכשיו, כי מסמך מתקבל
+        self.halted = ""                        # למה השליחה נעצרה באמצע, כשזו לא בחירה של המשתמש
 
         col = dict(padx=14, sticky="ew")
         f.columnconfigure(0, weight=1)
@@ -74,6 +79,8 @@ class FaxPage:
         self.b_test.grid(row=0, column=0, padx=2)
         self.compact(False)
         self.draw()
+        if fax.left_muted():                    # נשאר מושתק מהפעם הקודמת: Fax.exe מחזיר בעלייה, ולא מחכים לשיחה
+            self.fax.say("deaf")
 
     def compact(self, on):
         """במסך הגדול שני הכפתורים זה לצד זה, ובלי הסברים."""
@@ -101,6 +108,11 @@ class FaxPage:
         ready = id is not None and status == "Talking" and audio == "LocalDevice"
         moved = self.ready and ready and id != self.id
         if ready != self.ready or moved:
+            if self.kind and id is not None:            # השיחה ממשיכה, אבל המסמך לא יכול לעבור
+                self.halted = self.halted or ("עברת לשיחה אחרת." if moved else self.blocked(status) or "הקול של השיחה עבר לטלפון.")
+            if self.incoming:                           # מה שהתקבל בחלקו לא ימשיך להגיע
+                self.incoming = self.quiet = False
+                self.tell("קבלת המסמך נעצרה לפני שהסתיימה.", bad=True)
             if self.ready:
                 self.fax.say("deaf", start=False)
             if ready:
@@ -109,10 +121,17 @@ class FaxPage:
         self.id = id
         self.draw()
 
-    def blocked(self):
+    def check(self):
+        """נקרא כשהשתקה או המתנה משתנות. באמצע שליחה הצלילים לא היו עוברים, ולכן עוצרים ואומרים למה."""
+        why = self.kind and not self.halted and self.blocked()
+        if why:
+            self.halted = why
+            self.stop()
+
+    def blocked(self, status=""):
         """סיבה שלא לשלוח עכשיו, או ריק."""
         k = self.app._call or {}
-        if k.get("parked") or k.get("music"):
+        if k.get("parked") or k.get("music") or (status or k.get("status")) == "Held":
             return "השיחה בהמתנה. חזור אליה ונסה שוב."
         if self.app._muted:
             return "המיקרופון מושתק, ולכן הצלילים לא יעברו. לחץ \"בטל השתקה\" בלשונית החיוג."
@@ -130,10 +149,12 @@ class FaxPage:
             self.send(kind, os.path.normpath(path))
 
     def send(self, kind, path):
-        if not self.ready or self.kind:         # השיחה יכלה להסתיים בזמן שבחרו מסמך
-            self.tell("אין עכשיו שיחה שהקול שלה במחשב." if not self.ready else WHY["busy"], bad=True)
+        why = "אין עכשיו שיחה שהקול שלה במחשב." if not self.ready else WHY["busy"] if self.kind else \
+            WHY["receiving"] if self.incoming else self.blocked()
+        if why:                                 # השיחה יכלה להשתנות בזמן שבחרו מסמך
+            self.tell(why, bad=True)
             return
-        self.kind, self.total = kind, 0
+        self.kind, self.total, self.halted = kind, 0, ""
         self.bar.set(0)
         self.tell("מכין את המסמך…")
         if not self.fax.say(f"{kind} {path}"):
@@ -144,8 +165,8 @@ class FaxPage:
         why = self.blocked()
         if why:
             self.tell(why, bad=True)
-        elif self.ready and not self.kind:
-            self.kind, self.heard = "test", {}
+        elif self.ready and not self.kind and not self.incoming:
+            self.kind, self.heard, self.halted = "test", {}, ""
             self.fax.say("test")
             self.draw()
 
@@ -157,7 +178,7 @@ class FaxPage:
             subprocess.Popen(f'explorer /select,"{self.last}"')
 
     def show_folder(self):
-        folder = self.folder or os.path.join(os.path.expanduser("~"), "Documents", "קול-פקס", "מסמכים שהתקבלו")
+        folder = self.folder or fax.received_folder()
         os.makedirs(folder, exist_ok=True)
         os.startfile(folder)
 
@@ -174,7 +195,7 @@ class FaxPage:
         text, color = (("שולח…", ui.C_ACCENT) if self.kind else ("מקבל מסמך…", ui.C_ACCENT) if self.incoming else ("מוכן לשליחה ולקבלה", ui.C_GREEN)) \
             if self.ready else ("הקול של השיחה בטלפון, לא במחשב", ui.C_AMBER) if self.id is not None else ("אין שיחה. חייג קודם, ואז שלח", ui.C_SUBTEXT)
         self.state.configure(text=f"\u202b{text}\u202c", text_color=color)
-        free = "normal" if self.ready and not self.kind else "disabled"
+        free = "normal" if self.ready and not self.kind and not self.incoming else "disabled"
         for b in (self.b_send, self.b_letter, self.b_test):
             b.configure(state=free)
         self.b_send.configure(fg_color=ui.C_YES if free == "normal" else ui.C_BTN)       # ירוק רק כשאפשר ללחוץ
@@ -196,7 +217,7 @@ class FaxPage:
                        "test": f"משמיע צלילי בדיקה, {span(self.total)}."}[m["kind"]])
         elif ev == "progress":
             part, out = float(m["part"]), m["dir"] == "out"
-            if out and not self.kind:
+            if out and not self.kind or not out and not self.ready:      # אירוע מאוחר, אחרי שכבר נגמר
                 return
             self.incoming = not out and part < 1
             self.bar.set(part)
@@ -207,6 +228,14 @@ class FaxPage:
                 self.tell(f"מקבל: {int(part * 100)}%" + (". הצלילים מושתקים, והקול יחזור בסוף." if self.quiet and part < 1 else ""))
         elif ev == "hush":
             self.quiet = m["on"] == "True"
+        elif ev == "incoming-cancel":
+            if self.incoming:
+                self.tell("קבלת המסמך נעצרה לפני שהסתיימה.", bad=True)
+            self.incoming = self.quiet = False
+            self.bar.set(0)
+        elif ev == "unsaved":
+            self.incoming = self.quiet = False
+            self.tell("המסמך הגיע, אבל לא הצלחתי לשמור אותו. בדוק שיש מקום פנוי בדיסק, ובקש לשלוח שוב.", bad=True)
         elif ev == "cut":
             self.incoming = False
             if float(m["part"]) == 0:           # נשמעו צלילים של מסמך, ואף חלק לא נקרא
@@ -217,14 +246,21 @@ class FaxPage:
                           "הפעם זה יהיה איטי ובטוח יותר, ומה שכבר נקלט נשמר.", bad=True)
         elif ev == "sent":
             kind, self.kind = self.kind, ""
-            if m["ok"] == "True":
+            halted, self.halted = self.halted, ""
+            # "הגיע בשלמותו" מאושר מהצד השני. השמעה ובדיקה שנקטעו לא הצליחו, גם אם הסתיימו
+            if halted and (m["ok"] != "True" or kind != "send"):
+                self.tell("השליחה נעצרה. " + halted, bad=True)
+            elif m["ok"] == "True":
                 self.bar.set(1)
                 self.tell({"letter": "המסמך הושמע כולו. סיים את ההקלטה, ואז השמע אותה בשיחה כדי לקבל אותו.",
                            "test": "הצלילים הושמעו. השמע עכשיו את ההקלטה, וכאן יופיע מה נקלט."}.get(
                     kind, f"המסמך הגיע בשלמותו, תוך {span(int(m['seconds']))}."), good=True)
             else:
-                self.tell(WHY.get(m["why"], m["why"]), bad=True)
+                self.tell("הקובץ גדול מדי להשמעה למקליט. שלח אותו בשיחה ישירות, או בחר קובץ קטן יותר." if m["why"] == "size" and kind == "letter"
+                          else WHY.get(m["why"], m["why"]), bad=True)
         elif ev == "received":
+            if m.get("risky") == "True":            # קובץ שיכול להריץ פקודות במחשב
+                messagebox.showwarning("זהירות, קובץ הרצה", "הקובץ שהתקבל הוא תוכנה או קובץ פקודות.\nפתח אותו רק אם ביקשת אותו ואתה סומך על השולח.")
             self.last, self.incoming = m["path"], False
             self.bar.set(1)
             name = os.path.basename(self.last)
@@ -237,6 +273,7 @@ class FaxPage:
             self.tell("המסמך התקבל, אבל השמירה נכשלה: " + m["message"], bad=True)
         elif ev in ("missing", "exit"):
             again, self.kind, self.incoming = ev == "exit" and self.ready, "", False
+            self.quiet, self.halted = False, ""
             self.tell(MISSING if ev == "missing" else "רכיב המסמכים נסגר באמצע. נסה שוב.", bad=True)
             if again:
                 self.app.after(1500, lambda: self.ready and self.fax.say("listen"))

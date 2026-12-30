@@ -1,4 +1,5 @@
 """מסמכים כצלילים: מפעיל את Fax.exe ומדבר איתו בשורות, כמו עם הקלטת השיחות."""
+import ctypes
 import json
 import logging
 import os
@@ -9,6 +10,35 @@ import ringer
 
 log = logging.getLogger("BTPhone")
 EXE = os.path.join(os.path.dirname(ringer.VOICE), "Fax.exe")
+
+
+def left_muted():
+    """האם נשאר מיקרופון או רמקול מושתק, אחרי כיבוי או קריסה באמצע מסמך. Fax.exe רושם אותם בקבצים האלה."""
+    d = os.path.join(os.environ.get("LOCALAPPDATA", ""), "KolFax")
+    return any(os.path.exists(os.path.join(d, f)) for f in ("mic-muted.txt", "speakers-muted.txt"))
+
+
+def restore():
+    """מחזיר את מה שנשאר מושתק: Fax.exe עושה את זה כשהוא עולה, ואז נסגר. להסרת התוכנה."""
+    if not left_muted():
+        return
+    try:
+        subprocess.run([EXE], input="quit\n", encoding="utf-8", errors="replace", capture_output=True, timeout=15,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError) as exc:
+        log.warning("fax restore: %s", exc)
+
+
+def received_folder():
+    """איפה נשמרים המסמכים שהתקבלו. את תיקיית המסמכים שואלים את Windows: היא יכולה להיות ב-OneDrive."""
+    documents = os.path.join(os.path.expanduser("~"), "Documents")
+    try:
+        buf = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0 and buf.value:      # 5: המסמכים
+            documents = buf.value
+    except (AttributeError, OSError):
+        pass
+    return os.path.join(documents, "קול-פקס", "מסמכים שהתקבלו")
 
 
 class Fax:

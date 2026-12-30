@@ -66,6 +66,7 @@ static class HfpBridge
     static DateTime nextLinkCheck = DateTime.MinValue;
     static bool linkDown;
     static int noAnswer;                // כמה בדיקות קשר רצופות נשארו בלי תשובה
+    static volatile int session;        // עולה בכל Release, כדי שתשובה מאוחרת של חיבור ישן תיזרק
 
     static string Esc(string s)
     {
@@ -274,12 +275,13 @@ static class HfpBridge
         string want = device.DeviceId;
         var ready = new TaskCompletionSource<bool>();
         watcher = store.RequestLineWatcher();
+        int mine = session;
         watcher.LineAdded += async (s, e) =>
         {
             try
             {
                 var l = await PhoneLine.FromIdAsync(e.LineId).ToTask();
-                if (l == null || l.Transport != PhoneLineTransport.Bluetooth) return;
+                if (l == null || mine != session || l.Transport != PhoneLineTransport.Bluetooth) return;
                 Emit("step", "name", "Line", "value", l.DisplayName + " | " + l.TransportDeviceId);
                 if (string.Equals(l.TransportDeviceId, want, StringComparison.OrdinalIgnoreCase))
                 { line = l; ready.TrySetResult(true); }
@@ -410,9 +412,9 @@ static class HfpBridge
         while (!ct.IsCancellationRequested)
         {
             await Task.Delay(400);
-            if (line == null || !gate.Wait(0)) continue;
+            if (line == null || device == null || !gate.Wait(0)) continue;
             bool failed = false;
-            try { await CheckLink(); if (!linkDown) await PollCalls(); }
+            try { if (device != null) { await CheckLink(); if (!linkDown) await PollCalls(); } }
             catch (Exception ex) { failed = true; Emit("error", "cmd", "poll", "message", ex.Message, "code", "0x" + ex.HResult.ToString("X8")); }
             finally { gate.Release(); }
             if (failed) await Task.Delay(2000);         // אחרי השחרור, כדי ש"ענה" לא יחכה
@@ -716,6 +718,7 @@ static class HfpBridge
     // הרישום כדיבורית נשאר גם בין ניסיונות וגם אחרי סגירה. מבטלים אותו רק כשהמשתמש לוחץ "נתק"
     static void Release(bool forget = false)
     {
+        session++;
         if (watcher != null) { try { watcher.Stop(); } catch (Exception) { } watcher = null; }
         line = null; call = null; lastCallKey = ""; callId = ""; second = null; waitId = waitKey = ""; noAnswer = 0; soundOnPc = false; linkDown = false;
         if (device != null)

@@ -1,5 +1,5 @@
 using System.Reflection;
-[assembly: AssemblyTitle("דיבורית - חיבור לטלפון")]
-[assembly: AssemblyProduct("דיבורית")]
+[assembly: AssemblyTitle("קול-פקס - חיבור לטלפון")]
+[assembly: AssemblyProduct("קול-פקס")]
 [assembly: AssemblyCompany("YAHBDK")]
-[assembly: AssemblyVersion("1.22.0.0")]
+[assembly: AssemblyVersion("1.23.0.0")]
