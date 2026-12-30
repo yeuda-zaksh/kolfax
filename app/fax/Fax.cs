@@ -13,7 +13,7 @@ using KolFax;
 
 [assembly: AssemblyTitle("קול-פקס")]
 [assembly: AssemblyProduct("קול-פקס")]
-[assembly: AssemblyVersion("1.22.0.0")]
+[assembly: AssemblyVersion("1.23.0.0")]
 
 static class Fax
 {

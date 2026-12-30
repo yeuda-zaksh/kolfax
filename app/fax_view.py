@@ -2,7 +2,7 @@
 import os
 import subprocess
 import sys
-from tkinter import filedialog
+from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
@@ -256,8 +256,11 @@ class FaxPage:
                            "test": "הצלילים הושמעו. השמע עכשיו את ההקלטה, וכאן יופיע מה נקלט."}.get(
                     kind, f"המסמך הגיע בשלמותו, תוך {span(int(m['seconds']))}."), good=True)
             else:
-                self.tell(WHY.get(m["why"], m["why"]), bad=True)
+                self.tell("הקובץ גדול מדי להשמעה למקליט. שלח אותו בשיחה ישירות, או בחר קובץ קטן יותר." if m["why"] == "size" and kind == "letter"
+                          else WHY.get(m["why"], m["why"]), bad=True)
         elif ev == "received":
+            if m.get("risky") == "True":            # קובץ שיכול להריץ פקודות במחשב
+                messagebox.showwarning("זהירות, קובץ הרצה", "הקובץ שהתקבל הוא תוכנה או קובץ פקודות.\nפתח אותו רק אם ביקשת אותו ואתה סומך על השולח.")
             self.last, self.incoming = m["path"], False
             self.bar.set(1)
             name = os.path.basename(self.last)

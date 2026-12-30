@@ -9,7 +9,7 @@ import sys
 import winreg
 
 log = logging.getLogger("BTPhone")
-VERSION = "1.22.0.0"     # חייב להתאים ל-AppxManifest.xml
+VERSION = "1.23.0.0"     # חייב להתאים ל-AppxManifest.xml
 FILES = ("HfpBridge.exe", "AppxManifest.xml", "logo.png")
 
 

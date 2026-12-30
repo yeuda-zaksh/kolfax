@@ -48,7 +48,7 @@ jobs:
         run: |
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           foreach ($t in 'TwoWay', 'LetterDrop') {
-            & $csc /nologo /utf8output /codepage:65001 /platform:x64 /optimize+ /r:System.IO.Compression.dll "/resource:app/fax/word.bin,word.bin" "/out:$t.exe" app/fax/Modem.cs app/fax/Squeeze.cs app/fax/Link.cs "tests/$t.cs"
+            & $csc /nologo /utf8output /codepage:65001 /platform:x64 /optimize+ /r:System.IO.Compression.dll "/resource:app\fax\word.bin,word.bin" "/out:$t.exe" app\fax\Modem.cs app\fax\Squeeze.cs app\fax\Link.cs "tests\$t.cs"
             if ($LASTEXITCODE) { exit 1 }
           }
           foreach ($a in @(@('0', '0'), @('0.05', '1'), @('0.1', '2'))) {     # רעש, קפיצות לשנייה

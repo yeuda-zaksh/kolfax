@@ -424,15 +424,24 @@ class BTPhoneApp(ctk.CTk):
         self.after(50, self._squeeze)
 
     def _squeeze(self):
-        """במסך נמוך, כשאין מקום לכל התוכן, הלוח הטכני מתקצר ולא הדפים נחתכים."""
-        if not self._tech.winfo_manager():
+        """במסך נמוך, כשאין מקום לכל התוכן, הלוח הטכני ואחריו לוח המסמכים מתקצרים, ולא הדפים נחתכים."""
+        tech, body, big = bool(self._tech.winfo_manager()), self._body, self._settings["big"]
+        k = self._get_window_scaling()
+        fax = bool(big and int(body.grid_rowconfigure(2)["minsize"]))
+        if tech:
+            self._tech.configure(height=TECH)
+        if fax:
+            body.rowconfigure(2, minsize=round(FAX_HEIGHT * k))
+        if not big:
             return
-        self._tech.configure(height=TECH)
-        self.update_idletasks()
-        if self._settings["big"]:
-            over = (self._body.grid_bbox()[3] - self._body.winfo_height()) / self._get_window_scaling()
-            if over > 0:
-                self._tech.configure(height=max(60, TECH - round(over) - 2))
+
+        def over():
+            self.update_idletasks()
+            return body.grid_bbox()[3] - body.winfo_height()
+        if tech and over() > 0:
+            self._tech.configure(height=max(60, TECH - round(over() / k) - 2))
+        if fax and over() > 0:
+            body.rowconfigure(2, minsize=max(1, round(FAX_HEIGHT * k) - over() - 2))
 
     def _sizes(self):
         """רוחב וגובה רצויים, ואחריהם הקטנים ביותר. תצוגה גדולה לא חורגת מהמסך."""
@@ -1435,13 +1444,27 @@ class BTPhoneApp(ctk.CTk):
         try:
             with open(SETTINGS_PATH, encoding="utf-8") as fh:
                 d.update(json.load(fh))
-        except (OSError, ValueError, TypeError):
+        except FileNotFoundError:
+            pass
+        except OSError:
+            d["unread"] = dict(d)       # הקובץ קיים ולא נקרא: לא דורסים אותו, ראו _save_settings
+        except (ValueError, TypeError):
             pass
         return d
 
     def _save_settings(self):
         tmp = SETTINGS_PATH + ".tmp"            # כיבוי באמצע כתיבה לא מוחק את ההגדרות
         try:
+            defaults = self._settings.get("unread")
+            if defaults is not None:        # קודם קוראים את מה שלא נקרא, ומה שלא שונה מאז נלקח מהקובץ
+                try:
+                    with open(SETTINGS_PATH, encoding="utf-8") as fh:
+                        for key, value in json.load(fh).items():
+                            if self._settings.get(key) == defaults.get(key):
+                                self._settings[key] = value
+                except (FileNotFoundError, ValueError, TypeError, AttributeError):
+                    pass
+                del self._settings["unread"]
             with open(tmp, "w", encoding="utf-8") as fh:
                 json.dump(self._settings, fh, ensure_ascii=False)
             os.replace(tmp, SETTINGS_PATH)

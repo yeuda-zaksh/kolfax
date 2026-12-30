@@ -24,7 +24,7 @@
 
 ## הורדה
 
-**[להורדת הגרסה האחרונה](https://gitlab.com/YAHBDK/diburit/-/releases/permalink/latest)**
+**[להורדת הגרסה האחרונה](https://github.com/yeuda-zaksh/kolfax/releases/latest)**
 
 | קובץ | למי זה מתאים |
 |---|---|
