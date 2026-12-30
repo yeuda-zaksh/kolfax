@@ -127,14 +127,17 @@ namespace KolFax.App
             doctor.Margin = new Thickness(0, 0, 0, 6);
             add(doctor);
             add(El.Switch("להציג פרטים טכניים בתחתית החלון", _settings.ShowTech, on => { _settings.ShowTech = on; _settings.Save(); ShowTech(); }));
+            button("שלח דיווח על תקלה", Glyph.Send, OpenReport);
             button("שמור יומן לבדיקה", Glyph.Folder, SaveLog);
 
             section("אודות");
-            note("הגרסה שלך: " + AppInfo.ShortVersion);
+            note("הגרסה שלך: " + AppInfo.ShortVersion + (Updater.Current > 0 ? " (בנייה " + Updater.Current + ")" : " (בנייה מקומית)"));
+            add(El.Switch("לבדוק לבד אם יש עדכון", _settings.AutoUpdate, on => { _settings.AutoUpdate = on; _settings.Save(); }));
+            button("בדוק אם יש עדכון", Glyph.Refresh, () => CheckUpdates(true));
             button("מה חדש בגרסה הזאת", Glyph.Info, () => ShowNews(true));
             var credit = El.Text(Install.Credit, 12, "OnSurfaceVariant", false, true).Margin(2, 8, 2, 0);
             credit.Cursor = Cursors.Hand;
-            credit.MouseLeftButtonUp += (s, e) => Proc.Open("https://github.com/Yehuda-Zakesh/kolfax");
+            credit.MouseLeftButtonUp += (s, e) => Proc.Open("https://github.com/" + Updater.Repo);
             add(credit);
 
             ShowTab("options");

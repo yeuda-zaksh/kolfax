@@ -15,6 +15,11 @@ $refs = @("$fw\WPF\PresentationFramework.dll", "$fw\WPF\PresentationCore.dll", "
           "$fw\System.Web.Extensions.dll", "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll") | ForEach-Object { "/r:$_" }
 $resources = @("$bridge\HfpBridge.exe", "$bridge\Voice.exe", "$bridge\Fax.exe", "$bridge\AppxManifest.xml", "$bridge\logo.png", "$bridge\app.ico",
                "$app\whatsnew.txt", "$app\ui\Theme.xaml") | ForEach-Object { "/resource:$_,$(Split-Path -Leaf $_)" }
+# the CI run number; a local build has none and does not check for updates by itself
+if ($env:KD_BUILD) {
+    Set-Content "$root\build\build.txt" $env:KD_BUILD -Encoding ascii
+    $resources += "/resource:$root\build\build.txt,build.txt"
+}
 $sources = @(Get-ChildItem "$app\ui\*.cs", "$app\ui\core\*.cs" | ForEach-Object { $_.FullName })
 
 foreach ($name in 'Setup', 'Portable') {

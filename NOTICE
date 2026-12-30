@@ -14,7 +14,7 @@ must keep this credit to @YAHBDK (Apache License 2.0, section 4).
   It uses only what comes with Windows. The Python sources and their tests were removed.
 - app/fax/*: new. Documents sent as sound inside a phone call.
 - app/ui/core/Doctor.cs, app/ui/DoctorWindow.cs: the automatic troubleshooter, new in Kol-Fax.
-- Updates are off, because the addresses in Diburit are those of Diburit.
+- Updates come from the GitHub releases of Kol-Fax, not from Diburit (app/ui/core/Updater.cs).
 - The name and identifiers were changed, so both programs can be installed side by side.
 - Dialing from web pages (the browser extension) is not part of Kol-Fax.
 - app/fax: when a document does not arrive whole, what was heard is kept in

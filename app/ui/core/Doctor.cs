@@ -115,6 +115,12 @@ foreach ($x in (Wait-Op ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([Sys
         [DllImport("winmm.dll")]
         static extern uint waveInGetNumDevs();
 
+        /// <summary>מה המצב במחשב, שורה לכל נתון, לדיווח על תקלה.</summary>
+        public static string Facts()
+        {
+            return string.Join("\n", Probe().Select(f => f.Key + " = " + new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(f.Value)));
+        }
+
         // מה המצב במחשב. לא משנה כלום
         static Dictionary<string, object> Probe()
         {

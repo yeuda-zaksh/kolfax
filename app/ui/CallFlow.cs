@@ -356,7 +356,7 @@ namespace KolFax.App
                 {
                     if (old.State == "on")
                     {
-                        _book.AddCall(_phone.Mac, old.Number, "MISSED", DateTime.Now.ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture));
+                        _book.AddCall(_phone.Mac, old.Number, old.Refused ? "REJECTED" : "MISSED", DateTime.Now.ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture));
                         RefreshCalls();
                         if (!old.Refused) TellMissed(old.Number, _phone.Mac);
                     }
@@ -563,11 +563,11 @@ namespace KolFax.App
         void CallDone(Call k)
         {
             if (string.IsNullOrEmpty(k.Mac)) return;
-            string kind = k.Incoming ? (k.Talked ? "RECEIVED" : "MISSED") : "DIALED";
+            string kind = k.Incoming ? (k.Talked ? "RECEIVED" : k.Refused ? "REJECTED" : "MISSED") : "DIALED";
             int seconds = k.Since != null ? (int)(Clock.Now - k.Since.Value) : 0;
             _book.AddCall(k.Mac, k.Number, kind, k.Start, seconds);
             RefreshCalls();
-            if (kind == "MISSED" && !k.Refused) TellMissed(k.Number, k.Mac);
+            if (kind == "MISSED") TellMissed(k.Number, k.Mac);
         }
     }
 }

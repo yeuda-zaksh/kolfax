@@ -64,6 +64,7 @@ namespace KolFax.App
             if (_personTemplate == null) _personTemplate = (DataTemplate)XamlReader.Parse(PersonXaml);
             var list = new ListBox { ItemTemplate = _personTemplate };
             list.SetResourceReference(StyleProperty, "List");
+            VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Pixel);     // גלילה חלקה, לא בקפיצות של שורות שלמות
             return list;
         }
 
@@ -79,12 +80,24 @@ namespace KolFax.App
         List<List<CallRow>> _callGroups = new List<List<CallRow>>();
         string _openCall, _callsOwner;
         int _callsMax = CallsShown;
+        string _callFilter = "";          // ריק: כל השיחות
+        static readonly string[][] CallFilters = { new[] { "", "הכל" }, new[] { "RECEIVED", "נכנסות" }, new[] { "DIALED", "יוצאות" }, new[] { "MISSED", "לא נענו" }, new[] { "REJECTED", "נדחו" } };
 
         FrameworkElement BuildCalls()
         {
             _callList = new StackPanel();
             _callScroll = new ScrollViewer { Content = _callList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
-            var page = El.Docked(_callScroll, El.Text("אחרונות", 24, "OnSurface", true).Margin(8, 0, 8, 8).Dock(Dock.Top));
+            var filters = El.Segments(CallFilters.Select(f => f[1]).ToList(), CallFilters[0][1], chosen =>
+            {
+                _callFilter = CallFilters.First(f => f[1] == chosen)[0];
+                _openCall = null;
+                _callsMax = CallsShown;
+                _callScroll.ScrollToTop();
+                RefreshCalls();
+            });
+            // בעמודה צרה השורה מתכווצת ולא נחתכת
+            var bar = new Viewbox { Child = filters, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(8, 0, 8, 8) };
+            var page = El.Docked(_callScroll, El.Text("אחרונות", 24, "OnSurface", true).Margin(8, 0, 8, 8).Dock(Dock.Top), bar.Dock(Dock.Top));
             page.Margin = new Thickness(12, 8, 12, 8);
             return page;
         }
@@ -97,6 +110,7 @@ namespace KolFax.App
             var order = new List<List<CallRow>>();
             foreach (var c in _book.Calls(mac))
             {
+                if (_callFilter.Length > 0 && c.Kind != _callFilter) continue;
                 string name;
                 if (!names.TryGetValue(c.Number, out name)) names[c.Number] = name = _book.Find(c.Number, mac);
                 string norm = Contacts.Norm(c.Number);
@@ -129,7 +143,7 @@ namespace KolFax.App
         {
             _callList.Children.Clear();
             if (_callGroups.Count == 0)
-                _callList.Children.Add(El.Text("עוד אין שיחות.", 13, "OnSurfaceVariant").Margin(8, 8));
+                _callList.Children.Add(El.Text(_callFilter.Length > 0 ? "אין שיחות מהסוג הזה." : "עוד אין שיחות.", 13, "OnSurfaceVariant").Margin(8, 8));
             foreach (var group in _callGroups.Take(_callsMax)) _callList.Children.Add(CallCard(group));
             if (_callGroups.Count > _callsMax)
                 _callList.Children.Add(El.Button("Plain", "הצג עוד", () => { _callsMax += CallsShown; DrawCalls(); }));
@@ -140,7 +154,7 @@ namespace KolFax.App
         // חץ נכנס, יוצא, או שיחה שלא נענתה
         static FrameworkElement Arrow(string kind, double size)
         {
-            string data = kind == "RECEIVED" ? "M19,5 L6,18 M6,8.5 L6,18 L15.5,18" : kind == "DIALED" ? "M5,19 L18,6 M8.5,6 L18,6 L18,15.5" : "M21,7 L13,16 L4,7 M4,14.5 L4,7 L11.5,7";
+            string data = kind == "REJECTED" ? "M6,6 L18,18 M18,6 L6,18" : kind == "RECEIVED" ? "M19,5 L6,18 M6,8.5 L6,18 L15.5,18" : kind == "DIALED" ? "M5,19 L18,6 M8.5,6 L18,6 L18,15.5" : "M21,7 L13,16 L4,7 M4,14.5 L4,7 L11.5,7";
             var path = new System.Windows.Shapes.Path
             {
                 Data = Geometry.Parse(data), StrokeThickness = 2.6, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round
@@ -163,7 +177,7 @@ namespace KolFax.App
 
         static string Details(CallEntry c)
         {
-            string what = c.Kind == "MISSED" ? "לא נענתה" : c.Secs > 0 ? "משך " + Length(c.Secs)
+            string what = c.Kind == "MISSED" ? "לא נענתה" : c.Kind == "REJECTED" ? "נדחתה" : c.Secs > 0 ? "משך " + Length(c.Secs)
                 : c.Kind == "RECEIVED" ? "נכנסת" : c.Kind == "DIALED" ? "יוצאת" : "שיחה";
             string when = When(c.Time);
             return when.Length > 0 ? when + " · " + what : what;
@@ -226,7 +240,7 @@ namespace KolFax.App
         {
             var area = new StackPanel { Margin = new Thickness(44, 0, 4, 10) };
             var sum = new StackPanel { Orientation = Orientation.Horizontal };
-            foreach (var k in new[] { new[] { "DIALED", "יצאו" }, new[] { "RECEIVED", "נכנסו" }, new[] { "MISSED", "לא נענו" } })
+            foreach (var k in new[] { new[] { "DIALED", "יצאו" }, new[] { "RECEIVED", "נכנסו" }, new[] { "MISSED", "לא נענו" }, new[] { "REJECTED", "נדחו" } })
             {
                 int n = calls.Count(c => c.Call.Kind == k[0]);
                 if (n > 0) sum.Children.Add(El.Text(k[1] + " " + n, 12, ArrowColor(k[0]), true).Margin(0, 0, 14, 4));

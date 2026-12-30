@@ -75,14 +75,14 @@ namespace KolFax.App
             page.Children.Add(_whoBox.At(0));
 
             // בלי טלפון אין מה לחייג: אומרים את זה, ונותנים את הצעד הבא
-            _offlineText = El.Text("אין טלפון מחובר", 18, "OnSurface", true);
-            _offlineText.HorizontalAlignment = HorizontalAlignment.Center;
+            _offlineText = El.Text("אין טלפון מחובר", 16, "OnSurface", true);
             var offlineHint = El.Text("ודא שהבלוטוס בטלפון דולק", 13, "OnSurfaceVariant");
-            offlineHint.HorizontalAlignment = HorizontalAlignment.Center;
             _offlineAction = El.Button("Tonal", "בחר טלפון", () => OpenTab("phone"), Glyph.Phone);
-            _offlineAction.HorizontalAlignment = HorizontalAlignment.Center;
-            _offlineAction.Margin = new Thickness(0, 12, 0, 0);
-            _offline = El.Column(_offlineText, offlineHint.Margin(0, 4, 0, 0), _offlineAction);
+            _offlineAction.VerticalAlignment = VerticalAlignment.Center;
+            var banner = new DockPanel { Margin = new Thickness(8, 0, 0, 0) };
+            banner.Children.Add(_offlineAction.Dock(Dock.Right));
+            banner.Children.Add(El.Column(_offlineText, offlineHint));
+            _offline = banner;
             _offline.VerticalAlignment = VerticalAlignment.Center;
             page.Children.Add(_offline.At(0));
 
@@ -711,6 +711,8 @@ namespace KolFax.App
             if (_offline == null) return;
             _offline.Visible(_call == null && !_phone.Connected);
             _offlineAction.Visible(!_settings.Big);        // במסך הגדול רשימת הטלפונים כבר לפניך
+            var page = _offline.Parent as Grid;            // בחלון נמוך השורה לא מתכווצת מתחת לגובה ההודעה
+            if (page != null) page.RowDefinitions[0].MinHeight = _offline.Visibility == Visibility.Visible ? 52 : 0;
         }
 
         /// <summary>מוחקים רק כשיש מה, ומדביקים רק כשהשדה ריק.</summary>

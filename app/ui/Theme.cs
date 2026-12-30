@@ -72,6 +72,18 @@ namespace KolFax.App
         {
             using (var s = typeof(Theme).Assembly.GetManifestResourceStream("Theme.xaml"))
                 Application.Current.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(s));
+            EventManager.RegisterClassHandler(typeof(ScrollViewer), UIElement.MouseWheelEvent, new MouseWheelEventHandler(Wheel));
+        }
+
+        const double Notch = 40;       // כמה גוללת נקישה אחת של הגלגלת
+
+        // WPF קופץ קפיצה שלמה על כל אירוע, גם על תזוזה זעירה במשטח מגע, והרשימה "בורחת". גוללים ביחס לתנועה
+        static void Wheel(object sender, MouseWheelEventArgs e)
+        {
+            var view = (ScrollViewer)sender;
+            if (e.Handled || view.ScrollableHeight <= 0) return;
+            view.ScrollToVerticalOffset(view.VerticalOffset - e.Delta * Notch / Mouse.MouseWheelDeltaForOneLine);
+            e.Handled = true;
         }
 
         [DllImport("dwmapi.dll")]

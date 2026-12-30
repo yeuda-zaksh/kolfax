@@ -22,6 +22,7 @@ namespace KolFax.App
         public static Func<string[]> Bridge = Setup.Command;       // כלי הבדיקה מחליף אותו בטלפון מדומה
         public static Func<string> Register = Setup.Register;
         public static ImageSource WindowIcon;
+        public static bool UpdateFailed;
         public static IntPtr IconHandle;
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -34,6 +35,15 @@ namespace KolFax.App
         {
             AppDomain.CurrentDomain.UnhandledException += (s, e) => { Log.Error("crash: {0}", e.ExceptionObject); Log.Close(); };
             bool uninstall = Has(args, "--uninstall"), tray = Has(args, "--tray");
+            int update = Array.IndexOf(args, "--update");
+            if (update >= 0 && update + 1 < args.Length)      // אנחנו הקובץ החדש: מחליפים את הישן ומפעילים אותו
+            {
+                string target = args[update + 1];
+                bool ok = Updater.Replace(System.Reflection.Assembly.GetExecutingAssembly().Location, target, tray);
+                Updater.Launch(target, tray, ok);
+                return 0;
+            }
+            UpdateFailed = Has(args, "--update-failed");
             bool setup = !uninstall && Install.Needed();
             if (!uninstall && !setup && !Tray.FirstInstance())
             {
@@ -67,7 +77,8 @@ namespace KolFax.App
                 return 0;
             }
 
-            Log.Info("start {0} pc up {1} minutes", AppInfo.Version, Diag.UptimeMinutes());
+            Log.Info("start {0} build {1} pc up {2} minutes", AppInfo.Version, Updater.Current, Diag.UptimeMinutes());
+            Updater.Clean();
             var main = new MainWindow(settings, tray);
             app.SessionEnding += (s, e) => main.Shutdown();
             app.Run();

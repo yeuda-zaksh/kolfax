@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Web.Script.Serialization;
 
 namespace KolFax.App
@@ -10,7 +11,7 @@ namespace KolFax.App
     {
         public List<string> Phones = new List<string>();
         public string RingName = "צלצול 1", Announce = "off", KeySpeed = "רגיל", ThemeName = "dark", HoldName;
-        public bool ShowTech, KeepKeys, Big, RecordAll, Hold, Hush = true, ToldOldWindows;
+        public bool ShowTech, KeepKeys, Big, RecordAll, Hold, Hush = true, AutoUpdate = true, ToldOldWindows;
         public string NewsSeen = "", CallsWork = "", ToldCallBug = "";
         public int[] AnswerKey;
         public bool Unsaved;
@@ -63,6 +64,7 @@ namespace KolFax.App
             RecordAll = Json.Bool(_raw, "record_all");
             Hold = Json.Bool(_raw, "hold");
             Hush = Json.Bool(_raw, "hush", true);
+            AutoUpdate = Json.Bool(_raw, "auto_update", true);
             ToldOldWindows = Json.Bool(_raw, "told_old_windows");
             NewsSeen = Json.Str(_raw, "news_seen");
             CallsWork = Json.Str(_raw, "calls_work");
@@ -92,12 +94,19 @@ namespace KolFax.App
                 { "record_all", RecordAll },
                 { "hold", Hold },
                 { "hush", Hush },
+                { "auto_update", AutoUpdate },
                 { "told_old_windows", ToldOldWindows },
                 { "news_seen", NewsSeen },
                 { "calls_work", CallsWork },
                 { "told_call_bug", ToldCallBug },
                 { "answer_key", AnswerKey },
             };
+        }
+
+        /// <summary>ההגדרות לדיווח על תקלה, בלי הטלפונים.</summary>
+        public string Summary()
+        {
+            return string.Join("\n", Fields().Where(f => f.Key != "phones").Select(f => f.Key + " = " + Text(f.Value)));
         }
 
         public void Save()

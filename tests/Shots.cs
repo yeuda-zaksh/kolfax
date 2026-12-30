@@ -29,15 +29,41 @@ static class Shots
         var d = new Dictionary<string, object>();
         for (int i = 0; i < pairs.Length; i += 2) d[pairs[i]] = pairs[i + 1];
         var bytes = Encoding.UTF8.GetBytes(Json.Write(d) + "\n");
-        var o = Console.OpenStandardOutput();
-        o.Write(bytes, 0, bytes.Length);
-        o.Flush();
+        lock (Gate)
+        {
+            var o = Console.OpenStandardOutput();
+            o.Write(bytes, 0, bytes.Length);
+            o.Flush();
+        }
+    }
+
+    static readonly object Gate = new object();
+
+    // בהדגמה: כפתור בחלון הצד יוצר קובץ, והטלפון המדומה מצלצל
+    static void Ringing()
+    {
+        string flag = Environment.GetEnvironmentVariable("KOLFAX_RING");
+        if (flag == null) return;
+        var watch = new System.Threading.Thread(() =>
+        {
+            while (true)
+            {
+                if (File.Exists(flag))
+                {
+                    File.Delete(flag);
+                    Say("event", "call", "id", "9", "status", "Incoming", "number", "0527654321", "direction", "Incoming", "audio", "RemoteDevice");
+                }
+                System.Threading.Thread.Sleep(200);
+            }
+        }) { IsBackground = true };
+        watch.Start();
     }
 
     static int Fake()
     {
         var input = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8);
         Say("event", "hello", "package", "Test_" + AppInfo.Version + "_x64__a");
+        Ringing();
         string line;
         while ((line = input.ReadLine()) != null)
         {
@@ -51,6 +77,9 @@ static class Shots
                 Say("event", "list_done", "count", "2");
             }
             else if (c == "connect") Say("event", "connected");
+            else if (c == "disconnect" || c == "release") Say("event", "disconnected");
+            else if (c == "end" || c == "reject") Say("event", "call", "status", "Ended", "number", "", "audio", "");
+            else if (c == "answer") Say("event", "call", "id", "9", "status", "Talking", "number", "0527654321", "direction", "Incoming", "audio", "RemoteDevice");
             else if (c == "dial")
             {
                 Say("event", "result", "cmd", c, "status", "Succeeded");
@@ -107,11 +136,64 @@ static class Shots
                 when, counter.RawValue / 1048576.0, p.PrivateMemorySize64 / 1048576.0));
     }
 
+    static void Fill()
+    {
+        var book = (ContactBook)Field("_book");
+        const string mac = "AA:BB:CC:DD:EE:FF";
+        string[][] people = { new[] { "אבא", "0521234567" }, new[] { "אמא", "0527654321" }, new[] { "ישראל כהן", "0541112222" }, new[] { "מכולת השכונה", "025551234" }, new[] { "ר' משה לוי", "0583334444" } };
+        foreach (var p in people) book.Add(mac, p[0], p[1]);
+        string now = DateTime.Now.ToString("yyyyMMdd'T'HHmmss");
+        book.AddCall(mac, "0527654321", "RECEIVED", now, 312);
+        book.AddCall(mac, "025551234", "DIALED", now, 45);
+        book.AddCall(mac, "0521234567", "MISSED", now, 0);
+        book.AddCall(mac, "0541112222", "REJECTED", now, 0);
+        Call("RefreshContacts");
+        Call("RefreshCalls");
+    }
+
+    // התוכנה חיה, עם טלפון מדומה וחלון צד קטן: לבדוק את העיצוב בלי בלוטוס ובלי לשנות כלום במחשב
+    static int Demo(Application app)
+    {
+        var panel = new Window { Title = "הדגמה", Width = 230, SizeToContent = SizeToContent.Height, FlowDirection = FlowDirection.RightToLeft, Left = 40, Top = 120 };
+        var list = new System.Windows.Controls.StackPanel { Margin = new Thickness(12) };
+        Action<string, Action> add = (text, act) =>
+        {
+            var b = new System.Windows.Controls.Button { Content = text, Margin = new Thickness(0, 4, 0, 4), Padding = new Thickness(8) };
+            b.Click += (s, e) => act();
+            list.Children.Add(b);
+        };
+        add("שיחה נכנסת", () => File.WriteAllText(Path.Combine(_out, "ring.txt"), ""));
+        bool light = true;
+        add("בהיר / כהה", () => { light = !light; Theme.Apply(light); });
+        add("סגור את ההדגמה", panel.Close);
+        panel.Content = list;
+        panel.Closed += (s, e) => { _main.Shutdown(); app.Shutdown(); };
+
+        // אנשי קשר ושיחות לדוגמה, פעם אחת אחרי החיבור
+        bool filled = false;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+        timer.Tick += (s, e) =>
+        {
+            var devices = (IList)Field("_devices");
+            if (filled || devices.Count == 0) return;
+            filled = true;
+            Fill();
+            timer.Stop();
+        };
+        timer.Start();
+        panel.Show();
+        app.Run();
+        Log.Close();
+        return 0;
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
         if (args.Length > 0 && args[0] == "--fake") return Fake();
+        bool demo = args.Length > 1 && args[1] == "--demo";
         _out = args[0];
+        if (demo) Environment.SetEnvironmentVariable("KOLFAX_RING", Path.Combine(_out, "ring.txt"));
         string home = Path.Combine(_out, "home");
         if (Directory.Exists(home)) Directory.Delete(home, true);
         Directory.CreateDirectory(home);
@@ -132,8 +214,12 @@ static class Shots
         var settings = new Settings(Program.SettingsPath);
         _main = new MainWindow(settings, false);
 
+        if (demo) return Demo(app);
+
         var steps = new Queue<Action>();
         steps.Enqueue(() => Window_(_main, "01-first-run"));
+        steps.Enqueue(() => Call("OpenTab", "dial"));
+        steps.Enqueue(() => Window_(_main, "01b-dial-offline"));
         steps.Enqueue(() =>
         {
             var devices = (IList)Field("_devices");
@@ -141,16 +227,7 @@ static class Shots
         });
         steps.Enqueue(() =>
         {
-            var book = (ContactBook)Field("_book");
-            const string mac = "AA:BB:CC:DD:EE:FF";
-            string[][] people = { new[] { "אבא", "0521234567" }, new[] { "אמא", "0527654321" }, new[] { "ישראל כהן", "0541112222" }, new[] { "מכולת השכונה", "025551234" }, new[] { "ר' משה לוי", "0583334444" } };
-            foreach (var p in people) book.Add(mac, p[0], p[1]);
-            string now = DateTime.Now.ToString("yyyyMMdd'T'HHmmss");
-            book.AddCall(mac, "0527654321", "RECEIVED", now, 312);
-            book.AddCall(mac, "025551234", "DIALED", now, 45);
-            book.AddCall(mac, "0521234567", "MISSED", now, 0);
-            Call("RefreshContacts");
-            Call("RefreshCalls");
+            Fill();
             Window_(_main, "02-dial");
             Memory("connected, idle");
         });
@@ -162,6 +239,9 @@ static class Shots
         steps.Enqueue(() => Window_(_main, "05-fax"));
         steps.Enqueue(() => Call("OpenOptions"));
         steps.Enqueue(() => Window_(_main, "06-options"));
+        steps.Enqueue(() => Call("OpenReport"));
+        for (int i = 0; i < 40; i++) steps.Enqueue(() => { });
+        steps.Enqueue(() => { var r = (Window)Field("_report"); Window_(r, "06b-report"); File.WriteAllText(Path.Combine(_out, "report.txt"), ((System.Windows.Controls.TextBox)((System.Windows.Controls.Panel)((Sheet)r).Body).Children[4]).Text); r.Close(); });
         steps.Enqueue(() => { Call("CloseOptions"); ((System.Windows.Controls.TextBox)Field("_dialBox")).Text = "05"; });
         steps.Enqueue(() => Window_(_main, "07-suggest"));
         steps.Enqueue(() => { ((System.Windows.Controls.TextBox)Field("_dialBox")).Text = "0527654321"; Call("Dial"); });

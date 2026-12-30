@@ -9,6 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cmd /c build.bat
+        env: { KD_BUILD: "${{ github.run_number }}" }
       - uses: actions/upload-artifact@v4
         with: { name: KolFax, path: build/dist/*.exe, retention-days: 14 }
   test:

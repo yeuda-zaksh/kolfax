@@ -18,6 +18,57 @@ public static class LogicTests
         if (!ok) throw new Exception("failed: " + what);
     }
 
+    static void Rejected(string dir)
+    {
+        var book = new ContactBook(Path.Combine(dir, "rejected.json"));
+        const string mac = "AA:BB:CC:DD:EE:FF";
+        book.AddCall(mac, "0501111111", "REJECTED", "20260101T100000", 0);
+        book.ImportCalls(mac, U("BEGIN:VCARD\nVERSION:2.1\nTEL:0501111111\nX-IRMC-CALL-DATETIME;MISSED:20260101T100010\nEND:VCARD\n"));
+        var calls = book.Calls(mac);
+        Check(calls.Count == 1 && calls[0].Kind == "REJECTED", "a rejected call stays rejected after the phone sync");
+    }
+
+    static void Updates(string dir)
+    {
+        string sha = new string('a', 64);
+        string json = "{\"tag_name\":\"build-30\",\"assets\":[{\"name\":\"KolFax-Setup.exe\",\"size\":5,\"digest\":\"sha256:" + sha + "\",\"browser_download_url\":\"https://github.com/" + Updater.Repo + "/releases/download/build-30/KolFax-Setup.exe\"}]}";
+        var r = Updater.Parse(json, false);
+        Check(r.Build == 30 && r.Sha256 == sha && r.Size == 5, "release is read");
+        foreach (var bad in new[] { json.Replace("https://github.com/", "https://example.com/"), json.Replace("sha256:", "md5:"), "{}" })
+        {
+            bool refused = false;
+            try { Updater.Parse(bad, false); }
+            catch (InvalidDataException) { refused = true; }
+            Check(refused, "bad release is refused");
+        }
+        string from = Path.Combine(dir, "new.exe"), to = Path.Combine(dir, "old.exe");
+        File.WriteAllText(from, "new");
+        File.WriteAllText(to, "old");
+        using (new FileStream(to, FileMode.Open, FileAccess.Read, FileShare.None))
+            Check(!Updater.Replace(from, to, false, 2), "a running program is not replaced");
+        Check(Updater.Replace(from, to, false, 2) && File.ReadAllText(to) == "new", "the program file is replaced");
+    }
+
+    static void Reports(string dir)
+    {
+        var names = new[] { "אמא", "הנוקיה של אבא" };
+        string line = "2026-12-30 18:34:28,154 [INFO] bridge << {\"number\":\"054-852-7961\",\"name\":\"זר\"} אמא C:\\Users\\Someone\\doc.pdf AA:BB:CC:DD:EE:FF 0521234567";
+        string clean = Report.Scrub(line, names);
+        Check(clean.StartsWith("2026-12-30 18:34:28,154"), "the time stays");
+        foreach (var secret in new[] { "054", "זר", "אמא", "Someone", "AA:BB", "0521234567" }) Check(!clean.Contains(secret), "hidden: " + secret);
+        Check(!Report.Scrub("2026-12-30 18:34:28,154 [INFO] bridge >> dtmf 4471#", names).Contains("4471"), "keys are hidden");
+        string log = Path.Combine(dir, "report.log");
+        File.WriteAllText(log, line + "\nlast line\n");
+        var lines = Report.ReadLog(log, names);
+        Check(lines.Count == 2 && lines[1] == "last line", "log is read");
+        var many = Enumerable.Range(0, 5000).Select(i => "line number " + i).ToList();
+        many.Insert(0, "x [ERROR] boom");
+        string built = Report.Build(new[] { new KeyValuePair<string, string>("computer", "pc") }, many, 3000);
+        Check(built.Length <= 3100 && built.Contains("pc") && built.Contains("boom") && built.EndsWith("line number 4999"), "report keeps errors and the end of the log");
+        Check(Report.Scrub("driver date 2023-05-01 version 22.1.0.4", names).Contains("2023-05-01 version 22.1.0.4"), "dates and versions stay");
+        Check(Report.IssueUrl("לא מצלצל", "x").StartsWith("https://github.com/" + Updater.Repo + "/issues/new?title="), "issue address");
+    }
+
     static void SettingsFile(string dir)
     {
         string path = Path.Combine(dir, "settings.json");
@@ -54,6 +105,9 @@ public static class LogicTests
             Numbers();
             Book(dir);
             Groups(dir);
+            Reports(dir);
+            Updates(dir);
+            Rejected(dir);
             SettingsFile(dir);
             PhoneWithFake();
             Console.WriteLine("logic ALL OK ({0} checks)", _count);

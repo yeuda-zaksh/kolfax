@@ -23,7 +23,7 @@ namespace KolFax.App
     {
         public string Number { get; set; }
         public string Name { get; set; }
-        public string Kind { get; set; }        // MISSED / RECEIVED / DIALED / ""
+        public string Kind { get; set; }        // MISSED / REJECTED / RECEIVED / DIALED / ""
         public string Time { get; set; }
         public int Secs { get; set; }
     }
@@ -436,10 +436,13 @@ namespace KolFax.App
         }
 
         // ── מיזוג רשימות שיחות ──
+        // הטלפון לא מבדיל בין שיחה שנדחתה לשיחה שלא נענתה, ולכן בהתאמה הן אותה שיחה
+        static string SameKind(string kind) { return kind == "REJECTED" ? "MISSED" : kind; }
+
         static string CallKey(Map c)
         {
             string n = Contacts.Norm(S(c, "number"));
-            return S(c, "kind") + "\u0001" + (n.Length > 0 ? n : S(c, "name"));
+            return SameKind(S(c, "kind")) + "\u0001" + (n.Length > 0 ? n : S(c, "name"));
         }
 
         // כמו SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks()
@@ -515,6 +518,7 @@ namespace KolFax.App
                     var c = new Map(calls[b + x]);
                     var o = old[a + x];
                     if (S(o, "time").Length > 0) c["time"] = o["time"];
+                    if (S(o, "kind") == "REJECTED") c["kind"] = o["kind"];
                     if (Json.Int(o, "secs") != 0) c["secs"] = o["secs"];
                     merged.Add(c);
                 }
@@ -929,12 +933,12 @@ namespace KolFax.App
             {
                 calls = NewestFirst(calls);
                 string oldest = calls.Select(c => S(c, "time")).Where(t => t.Length > 0).OrderBy(t => t, StringComparer.Ordinal).FirstOrDefault() ?? "";
-                var keys = calls.Select(c => S(c, "kind") + "\u0001" + Contacts.Norm(S(c, "number"))).ToList();
+                var keys = calls.Select(c => SameKind(S(c, "kind")) + "\u0001" + Contacts.Norm(S(c, "number"))).ToList();
                 var used = new HashSet<int>();
                 var kept = new List<Map>();
                 foreach (var old in CallData(mac))
                 {
-                    string key = S(old, "kind") + "\u0001" + Contacts.Norm(S(old, "number"));
+                    string key = SameKind(S(old, "kind")) + "\u0001" + Contacts.Norm(S(old, "number"));
                     int near = -1;
                     double gap = double.MaxValue;
                     for (int i = 0; i < keys.Count; i++)
@@ -946,6 +950,7 @@ namespace KolFax.App
                     if (near >= 0)
                     {
                         used.Add(near);
+                        if (S(old, "kind") == "REJECTED") calls[near]["kind"] = old["kind"];
                         if (Json.Int(old, "secs") != 0) calls[near]["secs"] = old["secs"];      // הטלפון לא מוסר את משך השיחה, אז שומרים את מה שמדדנו כאן
                     }
                     else if (S(old, "time").Length > 0 && After(oldest, S(old, "time")))

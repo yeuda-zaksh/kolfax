@@ -1,3 +1,4 @@
+param([switch]$Demo)    # -Demo: the live app against the fake phone, instead of screenshots
 # Renders the app screens against a fake phone into build\shots (no Bluetooth, nothing registered).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -11,6 +12,7 @@ if (-not (Test-Path "$bridge\Voice.exe")) { & "$bridge\build.ps1" }        # ×¢×
 if (-not (Test-Path "$bridge\Fax.exe")) { & "$root\app\fax\build.ps1" }
 $resources = @("$bridge\Voice.exe", "$bridge\Fax.exe", "$bridge\app.ico", "$root\app\whatsnew.txt", "$root\app\ui\Theme.xaml") | ForEach-Object { "/resource:$_,$(Split-Path -Leaf $_)" }
 $sources = @(Get-ChildItem "$root\app\ui\*.cs", "$root\app\ui\core\*.cs" | ForEach-Object { $_.FullName })
-& "$fw\csc.exe" /nologo /utf8output /codepage:65001 /platform:x64 /optimize+ /target:exe /main:Shots "/out:$out\KolFax.exe" $refs $resources $sources "$root\tests\Shots.cs"
+$target = if ($Demo) { 'winexe' } else { 'exe' }
+& "$fw\csc.exe" /nologo /utf8output /codepage:65001 /platform:x64 /optimize+ "/target:$target" /main:Shots "/out:$out\KolFax.exe" $refs $resources $sources "$root\tests\Shots.cs"
 if ($LASTEXITCODE -ne 0) { throw "build failed" }
-& "$out\KolFax.exe" $out
+if ($Demo) { Start-Process "$out\KolFax.exe" "`"$out`"", '--demo' } else { & "$out\KolFax.exe" $out }

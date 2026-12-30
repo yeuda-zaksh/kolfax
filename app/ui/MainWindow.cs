@@ -88,6 +88,7 @@ namespace KolFax.App
             After(1000, TellOldWindows);
             After(1000, TellNews);
             After(1000, TellDiburit);
+            StartUpdates();
             LookForCable(true);
             TellCallBug();
             After(1200, NextBox);
