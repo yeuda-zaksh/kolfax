@@ -21,10 +21,12 @@ namespace KolFax.App
         public string Mark { get; set; }
         public Brush Tint { get; set; }
         public Contact Contact;
+        public List<Contact> All;
 
         public PersonRow(Contact c, string mark = "")
         {
             Contact = c;
+            All = new List<Contact> { c };
             Name = c.Name;
             Number = El.Ltr(c.Number);
             Letter = c.Name.FirstOrDefault(char.IsLetter).ToString().TrimEnd('\0');
@@ -97,7 +99,18 @@ namespace KolFax.App
             });
             // בעמודה צרה השורה מתכווצת ולא נחתכת
             var bar = new Viewbox { Child = filters, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(8, 0, 8, 8) };
-            var page = El.Docked(_callScroll, El.Text("אחרונות", 24, "OnSurface", true).Margin(8, 0, 8, 8).Dock(Dock.Top), bar.Dock(Dock.Top));
+            var title = new DockPanel { Margin = new Thickness(8, 0, 8, 8) };
+            Button more = null;
+            more = El.IconButton(Glyph.More, "עוד פעולות", () =>
+            {
+                var m = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+                m.Items.Add(El.Item("עדכן מהטלפון", () => Fetch("calls")));
+                m.Items.Add(El.Item("מחק את כל השיחות", ClearCalls));
+                El.Popup(m, more);
+            });
+            title.Children.Add(more.Dock(Dock.Right));
+            title.Children.Add(El.Text("אחרונות", 24, "OnSurface", true));
+            var page = El.Docked(_callScroll, title.Dock(Dock.Top), bar.Dock(Dock.Top));
             page.Margin = new Thickness(12, 8, 12, 8);
             return page;
         }
@@ -253,10 +266,44 @@ namespace KolFax.App
                 var row = new DockPanel { Height = 26 };
                 row.Children.Add(Arrow(c.Call.Kind, 13).Margin(0, 0, 8, 0).Dock(Dock.Left));
                 row.Children.Add(El.Text(Details(c.Call) + (numbers ? " · " + El.Ltr(c.Call.Number) : ""), 12));
+                var one = c.Call;
+                var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+                menu.Items.Add(El.Item("מחק את השיחה הזאת", () => HideCalls(new[] { one })));
+                row.ContextMenu = menu;
+                row.Background = Brushes.Transparent;
                 list.Children.Add(row);
             }
             area.Children.Add(new ScrollViewer { Content = list, MaxHeight = 130, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+            var actions = new WrapPanel();
+            Action<string, Action> act = (text, click) =>
+            {
+                var b = El.Button("Plain", text, click);
+                b.Focusable = false;
+                actions.Children.Add(b);
+            };
+            string number = calls[0].Call.Number;
+            if (number.Length > 0 && _book.Find(number, ShownMac()).Length == 0)
+                act("הוסף לאנשי קשר", () => ContactForm("הוספת איש קשר", calls[0].Call.Name, number, (n, num) => _book.Add(ShownMac(), n, num)));
+            var recorded = calls.Select(c => Recorder.Of(c.Call.Time, c.Call.Secs)).Where(f => f.Length > 0).ToList();
+            if (recorded.Count > 0)
+                act(recorded.Count > 1 ? "השמע את ההקלטה האחרונה" : "השמע הקלטה", () => Proc.Open(recorded[0]));
+            act("מחק", () => HideCalls(calls.Select(c => c.Call).ToList()));
+            area.Children.Add(actions);
             return area;
+        }
+
+        void HideCalls(IList<CallEntry> calls)
+        {
+            _book.HideCalls(ShownMac(), calls);
+            RefreshCalls();
+        }
+
+        void ClearCalls()
+        {
+            if (!Dialogs.Ask(this, "מחיקת השיחות", "למחוק את כל השיחות מהרשימה במחשב?\nבטלפון עצמו הן יישארו.", "מחק", "ביטול")) return;
+            _book.ClearCalls(ShownMac());
+            _openCall = null;
+            RefreshCalls();
         }
 
         // ══════════════════ אנשי קשר ══════════════════
@@ -294,22 +341,17 @@ namespace KolFax.App
             page.Margin = new Thickness(12, 4, 12, 4);
             _peopleList.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler((s, e) =>
             {
-                var c = RowAt(e.OriginalSource);
-                if (c == null) return;
-                PutNumber(c.Number);
-                ShowTab("dial");
-                Dial();
+                WithNumber(PersonAt(e.OriginalSource), DialContact);
             }));
             _peopleList.PreviewMouseLeftButtonUp += (s, e) =>
             {
-                var c = RowAt(e.OriginalSource);
-                if (c != null) PutNumber(c.Number);
+                if (!OnButton(e.OriginalSource)) WithNumber(PersonAt(e.OriginalSource), c => PutNumber(c.Number));
             };
             _peopleList.MouseDoubleClick += (s, e) =>        // לחיצה כפולה מחייגת, גם באמצע שיחה
             {
-                var c = RowAt(e.OriginalSource);
-                if (c == null || e.ChangedButton != MouseButton.Left) return;
-                PutNumber(c.Number);
+                var row = PersonAt(e.OriginalSource);
+                if (row == null || row.All.Count > 1 || e.ChangedButton != MouseButton.Left) return;
+                PutNumber(row.Contact.Number);
                 Dial();
             };
             _peopleList.PreviewMouseRightButtonUp += (s, e) =>
@@ -324,8 +366,7 @@ namespace KolFax.App
                 if (e.Key == Key.Delete) DeleteContact();
                 else if (e.Key == Key.Enter && Selected() != null)
                 {
-                    PutNumber(Selected().Number);
-                    Dial();
+                    WithNumber(SelectedRow(), DialContact);
                     e.Handled = true;
                 }
             };
@@ -346,15 +387,53 @@ namespace KolFax.App
             return row == null ? null : row.Contact;
         }
 
+        PersonRow SelectedRow() { return _peopleList.SelectedItem as PersonRow; }
+
         Contact Selected()
         {
-            var row = _peopleList.SelectedItem as PersonRow;
+            var row = SelectedRow();
             return row == null ? null : row.Contact;
         }
 
         static bool Matches(Contact c, string q, string digits)
         {
-            return c.Name.ToLowerInvariant().Contains(q) || digits.Length > 0 && PhoneText.CleanNumber(c.Number).Contains(digits);
+            string name = c.Name.ToLowerInvariant();
+            return q.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).All(w => name.Contains(w))      // המילים בכל סדר
+                || digits.Length > 0 && PhoneText.CleanNumber(c.Number).Contains(digits);
+        }
+
+        /// <summary>לשם עם כמה מספרים שואלים לאיזה מהם התכוונו.</summary>
+        void WithNumber(PersonRow row, Action<Contact> what)
+        {
+            if (row == null) return;
+            if (row.All.Count == 1) { what(row.Contact); return; }
+            var m = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+            foreach (var c in row.All)
+            {
+                var chosen = c;
+                m.Items.Add(El.Item(El.Ltr(c.Number), () => what(chosen)));
+            }
+            El.Popup(m);
+        }
+
+        static PersonRow PersonAt(object source)
+        {
+            var item = Item(source);
+            return item == null ? null : item.DataContext as PersonRow;
+        }
+
+        static bool OnButton(object source)
+        {
+            for (var e = source as DependencyObject; e != null && !(e is ListBoxItem); e = e is Visual ? VisualTreeHelper.GetParent(e) : LogicalTreeHelper.GetParent(e))
+                if (e is Button) return true;
+            return false;
+        }
+
+        void DialContact(Contact c)
+        {
+            PutNumber(c.Number);
+            ShowTab("dial");
+            Dial();
         }
 
         void RefreshContacts()
@@ -367,9 +446,18 @@ namespace KolFax.App
             El.SetItems(_groupCombo, new[] { Everyone }.Concat(groups), group);
             _groupCombo.Visible(groups.Count > 0);
             var rows = new List<PersonRow>();
+            var named = new Dictionary<string, PersonRow>();
             foreach (var c in _book.View(ShownMac()))
                 if ((group == Everyone || _book.GetPerson(c.Number).Group == group) && Matches(c, q, digits))
-                    rows.Add(new PersonRow(c));
+                {
+                    PersonRow row;
+                    if (!named.TryGetValue(c.Name, out row)) rows.Add(named[c.Name] = new PersonRow(c));
+                    else if (row.All.All(x => x.Number != c.Number))
+                    {
+                        row.All.Add(c);
+                        row.Number = string.Join("  ·  ", row.All.Select(x => El.Ltr(x.Number)));
+                    }
+                }
             _peopleList.ItemsSource = rows;
             _noPeople.Text = rows.Count > 0 ? "" : q.Length > 0 ? "לא נמצא." : "עוד אין אנשי קשר. אפשר להוסיף בכפתור +, או לעדכן מהטלפון.";
         }
@@ -380,7 +468,7 @@ namespace KolFax.App
             var m = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
             if (one && Selected() != null)
             {
-                m.Items.Add(El.Item("חייג", () => { PutNumber(Selected().Number); Dial(); }));
+                m.Items.Add(El.Item("חייג", () => WithNumber(SelectedRow(), DialContact)));
                 m.Items.Add(El.Item("ערוך", EditContact));
                 m.Items.Add(El.Item("מחק", DeleteContact));
                 m.Items.Add(new Separator());
@@ -389,6 +477,7 @@ namespace KolFax.App
             m.Items.Add(El.Item("קבוצות", OpenGroups));
             m.Items.Add(El.Item("עדכן מהטלפון", () => Fetch("phonebook")));
             m.Items.Add(El.Item("ייבא מקובץ", ImportFile));
+            m.Items.Add(El.Item("גבה לקובץ", ExportFile));
             El.Popup(m, under);
         }
 
@@ -412,6 +501,19 @@ namespace KolFax.App
             RefreshContacts();
         }
 
+        void ExportFile()
+        {
+            var d = new Microsoft.Win32.SaveFileDialog { Title = "גיבוי אנשי הקשר", FileName = "אנשי קשר " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), DefaultExt = ".vcf", Filter = "אנשי קשר|*.vcf" };
+            if (d.ShowDialog(this) != true) return;
+            try
+            {
+                File.WriteAllText(d.FileName, _book.Export(ShownMac()), new System.Text.UTF8Encoding(false));
+                AddDebug("✔ אנשי הקשר נשמרו בקובץ");
+            }
+            catch (IOException e) { AddDebug("⚠ הגיבוי לא נשמר: " + e.Message); }
+            catch (UnauthorizedAccessException e) { AddDebug("⚠ הגיבוי לא נשמר: " + e.Message); }
+        }
+
         void AddContact()
         {
             string mac = ShownMac(), text = _dialBox.Text.Trim();
@@ -421,17 +523,18 @@ namespace KolFax.App
 
         void EditContact()
         {
-            var c = Selected();
             string mac = ShownMac();
-            if (c != null) ContactForm("עריכת איש קשר", c.Name, c.Number, (n, num) => _book.Change(mac, c, n, num));
+            WithNumber(SelectedRow(), c => ContactForm("עריכת איש קשר", c.Name, c.Number, (n, num) => _book.Change(mac, c, n, num)));
         }
 
         void DeleteContact()
         {
-            var c = Selected();
-            if (c == null || !Dialogs.Ask(this, "מחיקת איש קשר", "למחוק את " + c.Name + " מהרשימה במחשב?\nבטלפון עצמו הוא יישאר.", "מחק", "ביטול")) return;
-            _book.Change(ShownMac(), c);
-            RefreshContacts();
+            WithNumber(SelectedRow(), c =>
+            {
+                if (!Dialogs.Ask(this, "מחיקת איש קשר", "למחוק את " + c.Name + " (" + El.Ltr(c.Number) + ") מהרשימה במחשב?\nבטלפון עצמו הוא יישאר.", "מחק", "ביטול")) return;
+                _book.Change(ShownMac(), c);
+                RefreshContacts();
+            });
         }
 
         static StackPanel Labeled(string label, UIElement control)
@@ -489,7 +592,7 @@ namespace KolFax.App
                     if (_changed != null) _changed(Value);
                     return;
                 }
-                string path = OpenFile("בחר צליל", "קובצי שמע|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac|הכול|*.*", Window.GetWindow(this));
+                string path = OpenFile("בחר צליל", AudioFiles, Window.GetWindow(this));
                 Show(Value);
                 if (path.Length == 0) return;
                 El.SetItems(_combo, new[] { "שומר את הצליל…" }, "שומר את הצליל…");

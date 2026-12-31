@@ -12,7 +12,7 @@ namespace KolFax.App
 {
     public partial class MainWindow
     {
-        const string AudioFiles = "קובצי שמע|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac|הכול|*.*";
+        const string AudioFiles = "קובצי שמע|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac;*.ogg|הכול|*.*";
 
         bool _cable, _cableBusy, _pickingKey;
         ComboBox _ringCombo;
@@ -122,6 +122,30 @@ namespace KolFax.App
             choice("קצב השליחה", new[] { "איטי", "רגיל", "מהיר" }, _settings.KeySpeed, v => { _settings.KeySpeed = v; _settings.Save(); _phone.KeyGap = KeyGap(v); });
             choice("אחרי ניתוק", new[] { "להשאיר", "להסיר" }, _settings.KeepKeys ? "להשאיר" : "להסיר", v => { _settings.KeepKeys = v == "להשאיר"; _settings.Save(); });
 
+            section("שיחות");
+            add(El.Switch("להשהות מוזיקה וסרטונים במחשב בזמן שיחה", _settings.PauseMedia, on => { _settings.PauseMedia = on; _settings.Save(); }));
+            add(El.Switch("שיחה שמחייגים בטלפון עצמו נשארת בטלפון", _settings.KeepOnPhone, on =>
+            {
+                _settings.KeepOnPhone = _phone.KeepOnPhone = on;
+                _settings.Save();
+                _phone.TellKeep();
+            }));
+            add(KeyRow("מקש לניתוק", _settings.HangKey, key => { _settings.HangKey = key; _settings.Save(); ArmHangKey(); }));
+
+            section("חלון");
+            add(El.Switch("החלון הקטן תמיד מעל חלונות אחרים", _settings.OnTop, on =>
+            {
+                _settings.OnTop = on;
+                _settings.Save();
+                Topmost = on && !_settings.Big;
+            }));
+            add(KeyRow("מקש להצגה ולהסתרה", _settings.WindowKey, key => { _settings.WindowKey = key; _settings.Save(); ArmWindowKey(); }));
+
+            section("תיקיית ההקלטות");
+            note(Recorder.Folder);
+            button("בחר תיקייה", Glyph.Folder, ChooseRecordFolder);
+            if (_settings.RecordFolder.Length > 0) button("חזור לתיקייה הרגילה", null, () => SetRecordFolder(""));
+
             section("בדיקת תקלות");
             var doctor = El.Button("Filled", "פתרון תקלות אוטומטי", OpenDoctor, Glyph.Test);
             doctor.Margin = new Thickness(0, 0, 0, 6);
@@ -129,6 +153,9 @@ namespace KolFax.App
             add(El.Switch("להציג פרטים טכניים בתחתית החלון", _settings.ShowTech, on => { _settings.ShowTech = on; _settings.Save(); ShowTech(); }));
             button("שלח דיווח על תקלה", Glyph.Send, OpenReport);
             button("שמור יומן לבדיקה", Glyph.Folder, SaveLog);
+
+            section("נתונים");
+            button("מחק את כל הנתונים", Glyph.Delete, EraseAll);
 
             section("אודות");
             note("הגרסה שלך: " + AppInfo.ShortVersion + (Updater.Current > 0 ? " (בנייה " + Updater.Current + ")" : " (בנייה מקומית)"));
@@ -149,6 +176,7 @@ namespace KolFax.App
             {
                 StopTrying();
                 _pickingKey = false;
+                if (_pickCancel != null) _pickCancel();
                 ((Grid)_pages["options"]).Children.Clear();
                 _optionsContent = null;
                 _holdRow = null;
@@ -399,7 +427,7 @@ namespace KolFax.App
 
         protected override void OnPreviewKeyDown(KeyEventArgs e)
         {
-            if (!_pickingKey)
+            if (!_pickingKey && _picking == null)
             {
                 base.OnPreviewKeyDown(e);
                 return;
@@ -410,7 +438,8 @@ namespace KolFax.App
             if (Hotkey.IsModifier(vk) || key >= Key.LeftShift && key <= Key.RightAlt) return;        // מחכים למקש שיבוא אחרי Ctrl, Alt או Shift
             var held = Keyboard.Modifiers;
             int mods = ((held & ModifierKeys.Control) != 0 ? Hotkey.Ctrl : 0) | ((held & ModifierKeys.Alt) != 0 ? Hotkey.Alt : 0) | ((held & ModifierKeys.Shift) != 0 ? Hotkey.Shift : 0);
-            if (vk == Hotkey.Esc) ShowKey("");
+            if (_picking != null) _picking(vk != Hotkey.Esc && Hotkey.Valid(mods, vk) ? new[] { mods, vk } : null);
+            else if (vk == Hotkey.Esc) ShowKey("");
             else if (!Hotkey.Valid(mods, vk) || !Hotkey.Free(mods, vk)) ShowKey("המקש הזה תפוס על ידי תוכנה אחרת. בחר מקש אחר.");
             else SetAnswerKey(new[] { mods, vk });
         }

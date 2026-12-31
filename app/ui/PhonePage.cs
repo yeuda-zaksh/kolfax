@@ -1,6 +1,7 @@
 // הטלפון: רשימת הטלפונים, חיבור לבד כשטלפון מוכר מתקרב, וקריאת אנשי הקשר והשיחות ממנו.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -152,7 +153,7 @@ namespace KolFax.App
             foreach (var target in _devices)
             {
                 var state = El.Text("", 12, "Primary", true);
-                var name = El.Text(target.Name, 15, "OnSurface", true);
+                var name = El.Text(Alias(PhoneText.MacFromId(target.Id), target.Name), 15, "OnSurface", true);
                 var row = new DockPanel();
                 var pic = El.Icon(Glyph.Phone, 20, "OnSecondaryContainer");
                 var circle = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(20), Child = pic, Margin = new Thickness(0, 0, 12, 0) };
@@ -168,6 +169,10 @@ namespace KolFax.App
                 Ui.SetCorner(button, new CornerRadius(16));
                 button.SetResourceReference(Control.ForegroundProperty, "OnSurface");
                 System.Windows.Automation.AutomationProperties.SetName(button, target.Name);
+                var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+                menu.Items.Add(El.Item("תן שם לטלפון", () => NamePhone(PhoneText.MacFromId(device.Id), device.Name)));
+                button.ContextMenu = menu;
+                button.ToolTip = "לחיצה ימנית: תן שם לטלפון";
                 // שהשם והמצב יתפרסו לכל רוחב השורה
                 row.SetBinding(WidthProperty, new System.Windows.Data.Binding("ActualWidth") { Source = _deviceList, Converter = Minus.By(24) });
                 _deviceList.Children.Add(button);
@@ -419,6 +424,7 @@ namespace KolFax.App
         void Connected(string name)
         {
             bool chosen = _busy.Length > 0 && _tab == "phone";
+            name = Alias(_phone.Mac, name);
             EndAttempt();
             CloseFail();
             AddDebug("✔ מחובר: " + name);
@@ -475,6 +481,11 @@ namespace KolFax.App
                     if (_auto && _phone.Connected) Proc.Background(() => _phone.Release());       // חיבור חדש מההתחלה, לטלפון הזה או לאחר שכבר כאן
                 });
             AddDebug(lost ? "⚠ הטלפון התנתק, מנסה שוב" : "✔ הטלפון חזר");
+            if (!lost && _todo.Count == 0)
+            {
+                string mac = _phone.Mac;
+                _syncJob = After(2500, () => Sync(mac));
+            }
         }
 
         // ── קריאה מהטלפון ──
@@ -549,7 +560,7 @@ namespace KolFax.App
         string PhoneName(string mac)
         {
             var d = _devices.Find(x => PhoneText.MacFromId(x.Id) == mac);
-            return d != null && d.Name.Length > 0 ? d.Name : _book.PhoneName(mac);
+            return Alias(mac, d != null && d.Name.Length > 0 ? d.Name : _book.PhoneName(mac));
         }
 
         void GotPhonebook(object[] data)
@@ -571,7 +582,24 @@ namespace KolFax.App
             int n = _book.ImportCalls(mac, raw);
             AddDebug("✔ התקבלו " + n + " שיחות אחרונות");
             RefreshCalls();
+            TellMissedSince(mac);
             if (mac == _phone.Mac) ReadDone("calls");
+        }
+
+        static string Stamp(DateTime at) { return at.ToString("yyyyMMdd'T'HHmmss", System.Globalization.CultureInfo.InvariantCulture); }
+
+        void TellMissedSince(string mac)
+        {
+            string seen = _settings.MissedSeen;
+            var missed = _book.Calls(mac).Where(c => c.Kind == "MISSED" && c.Time.Length > 0 && string.CompareOrdinal(c.Time, seen) > 0).ToList();
+            _settings.MissedSeen = Stamp(DateTime.Now.AddMinutes(-2));      // הטלפון רושם את הזמן כמה שניות אחרת
+            _settings.Save();
+            if (seen.Length == 0 || missed.Count == 0) return;           // בפעם הראשונה לא מודיעים על היסטוריה
+            string last = missed[0].Number.Length > 0 ? _book.Find(missed[0].Number, mac) : "";
+            if (last.Length == 0) last = missed[0].Number.Length > 0 ? El.Ltr(missed[0].Number) : "מספר חסוי";
+            string text = missed.Count == 1 ? "שיחה שלא נענתה: " + last : missed.Count + " שיחות שלא נענו. האחרונה: " + last;
+            AddDebug("⚠ " + text);
+            _tray.SetTip(_tray.Tip, text);
         }
 
         void TransferFailed(Dict m)

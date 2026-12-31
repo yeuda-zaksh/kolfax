@@ -12,7 +12,7 @@ $dist = "$root\build\dist"
 New-Item -ItemType Directory -Force $dist | Out-Null
 
 $refs = @("$fw\WPF\PresentationFramework.dll", "$fw\WPF\PresentationCore.dll", "$fw\WPF\WindowsBase.dll", "$fw\System.Xaml.dll",
-          "$fw\System.Web.Extensions.dll", "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll") | ForEach-Object { "/r:$_" }
+          "$fw\System.Web.Extensions.dll", "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll", "$fw\System.Windows.Forms.dll") | ForEach-Object { "/r:$_" }
 $resources = @("$bridge\HfpBridge.exe", "$bridge\Voice.exe", "$bridge\Fax.exe", "$bridge\AppxManifest.xml", "$bridge\logo.png", "$bridge\app.ico",
                "$app\whatsnew.txt", "$app\ui\Theme.xaml") | ForEach-Object { "/resource:$_,$(Split-Path -Leaf $_)" }
 # the CI run number; a local build has none and does not check for updates by itself

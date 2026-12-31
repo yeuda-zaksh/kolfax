@@ -22,8 +22,9 @@ namespace KolFax.App
         sealed class Call
         {
             public string Start, Mac, Id, Number = "", Typed = "", Name = "", Status = "", Text = "", Parked;
-            public bool Incoming, Talked, Refused, Music, WasHeld, Recorded, AutoRecording;
+            public bool Incoming, Talked, Refused, Music, WasHeld, Recorded, AutoRecording, HungUp;
             public double? Since, Parking, Returning;
+            public double Born;
         }
 
         sealed class SecondLine { public string State, Number = ""; public bool Refused; }    // "on" מצלצלת / "held" בהמתנה / "joined" בוועידה
@@ -128,7 +129,7 @@ namespace KolFax.App
             _bKeys = El.Round(Glyph.Pad, "מקלדת", () => { _keysOpen = !_keysOpen; ShowSecond(); });
             _audio = El.Even(_bAudio, _bKeys, _bRecord, _bMute);
             _audio.Margin = new Thickness(0, 10, 0, 4);
-            page.Children.Add(_audio.At(3));
+            page.Children.Add(El.Column(_audio, BuildExtras()).At(3));
 
             // כשיש שיחה בהמתנה: מי ממתין, וחזרה אליה
             _bHeld = El.Button("Warn", "", Answer, Glyph.Swap);
@@ -285,6 +286,7 @@ namespace KolFax.App
 
         void Hangup()
         {
+            if (_call != null) _call.HungUp = true;
             if (_call != null && _call.Status == "Incoming") _call.Refused = true;
             else if (_call != null && !_adding && !_settings.KeepKeys) _dialBox.Text = "";      // מיד, ולא רק כש-Windows ידווח על הסיום
             Proc.Background(() => _phone.Hangup());
@@ -663,6 +665,19 @@ namespace KolFax.App
             string number = "";
             try { if (Clipboard.ContainsText()) number = PhoneText.FindNumber(Clipboard.GetText()); }
             catch (System.Runtime.InteropServices.COMException) { }       // תוכנה אחרת מחזיקה את הלוח
+            // בזמן שיחה, מה שמדביקים הוא קוד או שלוחה, והוא נשלח כהקשות
+            string status = _phone.CallStatus;
+            if (_call != null && !_adding && (status == "Talking" || status == "Dialing"))
+            {
+                string code = "";
+                try { code = Clipboard.ContainsText() ? Clipboard.GetText().Trim() : ""; }
+                catch (System.Runtime.InteropServices.COMException) { }
+                code = code.Length <= 100 && Regex.IsMatch(code, @"^[\d*#pPwW,;\s\-]+$") ? PhoneText.CleanNumber(code) : number;
+                if (code.Length == 0) { AddDebug("אין ספרות במה שהעתקת."); return; }
+                foreach (char c in code.Replace("+", "")) KeyPress(c.ToString());
+                AddDebug("✔ הספרות נשלחות לשיחה.");
+                return;
+            }
             if (number.Length == 0) AddDebug("אין מספר טלפון במה שהעתקת.");
             else if (number.Count(char.IsDigit) < 7 && _dialBox.Text.Length > 0 && _dialBox.Text != _stale)
             {

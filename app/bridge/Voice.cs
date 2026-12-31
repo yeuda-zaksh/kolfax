@@ -2,6 +2,8 @@
 // Voice.exe say <פלט.wav> <טקסט>      Voice.exe convert <קלט> <פלט.wav>
 // Voice.exe record <פלט.wav>          מקליט שיחה, ראה Recorder.cs
 // Voice.exe hold / cable / keep / restore    מוזיקת המתנה, ראה Hold.cs
+// Voice.exe prepare <קלט> <פלט.wav>   / play <קובץ.wav> <קובץ מצב>    השמעת קובץ לצד השני
+// Voice.exe media pause / resume      ראה Media.cs
 // קוד יציאה: 0 הצליח, 2 אין קול עברי ב-Windows, 1 שגיאה אחרת
 using System;
 using System.IO;
@@ -41,14 +43,14 @@ static class Voice
         return 0;
     }
 
-    static int Convert(string from, string to, bool hold)
+    static int Convert(string from, string to, bool hold, bool whole = false)
     {
         var source = Get(StorageFile.GetFileFromPathAsync(from));
         var folder = Get(StorageFolder.GetFolderFromPathAsync(Path.GetDirectoryName(to)));
         var target = Get(folder.CreateFileAsync(Path.GetFileName(to), CreationCollisionOption.ReplaceExisting));
         var coder = new MediaTranscoder();
         var minute = TimeSpan.FromSeconds(hold ? 180 : 60);
-        if (Get(source.Properties.GetMusicPropertiesAsync()).Duration > minute) coder.TrimStopTime = minute;
+        if (!whole && Get(source.Properties.GetMusicPropertiesAsync()).Duration > minute) coder.TrimStopTime = minute;
         var kind = MediaEncodingProfile.CreateWav(AudioEncodingQuality.High);
         if (hold) kind.Audio = AudioEncodingProperties.CreatePcm(16000, 1, 16);        // כמו קול בטלפון
         var ready = Get(coder.PrepareFileTranscodeAsync(source, target, kind));
@@ -72,6 +74,9 @@ static class Voice
                 case "cable": return Hold.HasCable();
                 case "keep": return Hold.Keep(a[1]);
                 case "restore": return Hold.Restore(a[1]);
+                case "prepare": return Convert(a[1], a[2], true, true);
+                case "play": return Hold.Play(a[1], a[2]);
+                case "media": return Media.Run(a);
                 default: return Convert(a[1], a[2], a.Length > 3);
             }
         }

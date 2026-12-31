@@ -58,6 +58,8 @@ static class HfpBridge
     static int together;                // כמה בדיקות ברצף שתי השיחות פעילות יחד
     static bool autoRoute = true;
     static int routeTries;
+    static bool keepPhone;                              // שיחה שחויגה מהטלפון עצמו נשארת בו
+    static DateTime dialedHere = DateTime.MinValue;     // עד מתי שיחה יוצאת חדשה היא שלנו
     static DateTime settled = DateTime.MinValue;        // רגע אחרי החיבור: הטלפון אולי מעביר את הקול בעצמו
     static DateTime remoteSince = DateTime.MinValue;    // ממתי השיחה פעילה והקול לא עובר למחשב
     static bool wasLocal, stuckTold;
@@ -156,8 +158,9 @@ static class HfpBridge
                     Emit("calls", "mac", arg, "data", Convert.ToBase64String(o.ReadCalls()));
             }); break;
             case "disconnect": Release(true); Emit("disconnected"); break;
-            case "dial": await Dial(arg); break;
-            case "dialmore": await DialMore(arg); break;
+            case "keep": keepPhone = arg == "on"; break;
+            case "dial": dialedHere = DateTime.UtcNow.AddSeconds(30); await Dial(arg); break;
+            case "dialmore": dialedHere = DateTime.UtcNow.AddSeconds(30); await DialMore(arg); break;
             case "answer":
                 Report("answer", Need().AcceptIncomingAsync().ToTask());
                 break;
@@ -525,11 +528,14 @@ static class HfpBridge
         // שיחה שנענתה עכשיו: מותר לנסות שוב אחרי שנייה
         if (best.Status == PhoneCallStatus.Talking && !lastCallKey.StartsWith(best.CallId + "Talking"))
             nextRoute = DateTime.UtcNow.AddSeconds(routeTries == 0 ? 0 : 1);
+        bool fresh = best.CallId != callId;
         if (best.CallId != callId) { callId = best.CallId; routeTries = 0; nextRoute = settled; autoRoute = true; wasLocal = stuckTold = false; remoteSince = DateTime.MinValue; }
 
         var info = await best.GetPhoneCallInfoAsync().ToTask();
         string number = info == null ? "" : info.PhoneNumber;
         string dir = info == null ? "" : info.CallDirection.ToString();
+        if (fresh && keepPhone && DateTime.UtcNow > dialedHere && (dir == "Outgoing" || best.Status == PhoneCallStatus.Dialing))
+            autoRoute = false;
         string key = callId + best.Status + best.AudioDevice + number + best.IsMuted;
         if (key != lastCallKey)
         {

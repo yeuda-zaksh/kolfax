@@ -155,6 +155,82 @@ static class Hold
 
     static void Say(string s) { Console.Out.WriteLine(s); Console.Out.Flush(); }
 
+    // משמיע קובץ פעם אחת לצד השני. בקלט: pause, go, back, ahead, stop. בסוף הקובץ המיקרופון חוזר לבד,
+    // והתהליך ממשיך להעביר אותו עד stop, למקרה ש-Windows נשאר להקשיב לרכיב עד סוף השיחה
+    public static int Play(string tune, string file)
+    {
+        IDevice into = Find(0), mouth = Find(1);
+        if (into == null || mouth == null) return 4;
+        var sound = Load(tune);
+        var guard = Guard(file, into, mouth);
+        Return(guard);
+        string real = guard.Real();
+
+        var client = Open<IClient>(into);
+        var f = new WaveFormat { Tag = 1, Channels = 1, Rate = Rate, Bytes = Rate * 2, Align = 2, Bits = 16 };
+        client.Initialize(0, 0x88000000u, 1000000, 0, ref f, IntPtr.Zero);
+        object o; Guid g = typeof(IRender).GUID; client.GetService(ref g, out o);
+        var render = (IRender)o;
+
+        var words = new Queue<string>();
+        bool closed = false;
+        new Thread(() =>
+        {
+            string line;
+            while ((line = Console.In.ReadLine()) != null && line != "stop") lock (words) words.Enqueue(line);
+            closed = true;
+        }) { IsBackground = true }.Start();
+
+        bool back = false, paused = false;
+        try
+        {
+            guard.Take();
+            client.Start();
+            Say("ready");
+            Recorder.Source mic = null;
+            long at = 0, turns = 0;
+            while (!closed)
+            {
+                lock (words)
+                    while (words.Count > 0)
+                    {
+                        string w = words.Dequeue();
+                        if (w == "pause") paused = true;
+                        else if (w == "go") paused = false;
+                        else if (w == "back") at = Math.Max(0, at - Rate * 10);
+                        else if (w == "ahead") at = Math.Min(sound.Length, at + Rate * 10);
+                    }
+                if (!back && at >= sound.Length)
+                {
+                    back = true;
+                    Return(guard);
+                    if (real != "") try { mic = new Recorder.Source(Device(real), false); } catch (Exception ex) { Console.Error.WriteLine("mic: " + ex.Message); }
+                    Say("back");
+                }
+                if (mic != null) { mic.Pull(); mic.Trim(Rate / 12); }
+                uint queued; client.GetCurrentPadding(out queued);
+                int room = Rate / 20 - (int)queued;
+                if (room > 0)
+                {
+                    var buf = new short[room];
+                    for (int i = 0; i < room; i++)
+                        buf[i] = back ? (mic == null ? (short)0 : (short)mic.Next()) : paused || at >= sound.Length ? (short)0 : sound[at++];
+                    IntPtr p; render.GetBuffer((uint)room, out p);
+                    Marshal.Copy(buf, 0, p, room);
+                    render.ReleaseBuffer((uint)room, 0);
+                }
+                turns++;
+                if (turns == 150 && !back && Listeners(mouth) == 0) { Say("deaf"); break; }       // השיחה לא עברה לרכיב, ואין טעם להמשיך
+                if (!back && turns % 25 == 0) Say("pos " + at / Rate + " " + sound.Length / Rate);
+                Thread.Sleep(10);
+            }
+            if (mic != null) mic.Stop();
+            client.Stop();
+        }
+        finally { Return(guard); }
+        return 0;
+    }
+
     public static int Run(string tune, string file)
     {
         IDevice into = Find(0), mouth = Find(1);

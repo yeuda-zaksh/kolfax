@@ -13,7 +13,10 @@ namespace KolFax.App
         public string RingName = "צלצול 1", Announce = "off", KeySpeed = "רגיל", ThemeName = "dark", HoldName;
         public bool ShowTech, KeepKeys, Big, RecordAll, Hold, Hush = true, AutoUpdate = true, ToldOldWindows;
         public string NewsSeen = "", CallsWork = "", ToldCallBug = "";
-        public int[] AnswerKey;
+        public int[] AnswerKey, HangKey, WindowKey;
+        public bool PauseMedia, KeepOnPhone, OnTop, ToldTray;
+        public string RecordFolder = "", MissedSeen = "";
+        public Dictionary<string, object> PhoneNames = new Dictionary<string, object>();     // כתובת -> שם שנתנו לטלפון
         public bool Unsaved;
 
         readonly string _path;
@@ -69,13 +72,29 @@ namespace KolFax.App
             NewsSeen = Json.Str(_raw, "news_seen");
             CallsWork = Json.Str(_raw, "calls_work");
             ToldCallBug = Json.Str(_raw, "told_call_bug");
+            AnswerKey = Key("answer_key");
+            HangKey = Key("hang_key");
+            WindowKey = Key("window_key");
+            PauseMedia = Json.Bool(_raw, "pause_media");
+            KeepOnPhone = Json.Bool(_raw, "keep_on_phone");
+            OnTop = Json.Bool(_raw, "on_top");
+            ToldTray = Json.Bool(_raw, "told_tray");
+            RecordFolder = Json.Str(_raw, "record_folder");
+            MissedSeen = Json.Str(_raw, "missed_seen");
+            object names;
+            var map = _raw.TryGetValue("phone_names", out names) ? names as Dictionary<string, object> : null;
+            PhoneNames = map != null ? new Dictionary<string, object>(map) : new Dictionary<string, object>();
+        }
+
+        int[] Key(string name)
+        {
             var key = new List<int>();
-            foreach (var n in Json.List(_raw, "answer_key"))
+            foreach (var n in Json.List(_raw, name))
             {
                 int v;
                 if (int.TryParse(Convert.ToString(n), out v)) key.Add(v);
             }
-            if (key.Count == 2 && Hotkey.Valid(key[0], key[1])) AnswerKey = key.ToArray();
+            return key.Count == 2 && Hotkey.Valid(key[0], key[1]) ? key.ToArray() : null;
         }
 
         Dictionary<string, object> Fields()
@@ -100,13 +119,22 @@ namespace KolFax.App
                 { "calls_work", CallsWork },
                 { "told_call_bug", ToldCallBug },
                 { "answer_key", AnswerKey },
+                { "hang_key", HangKey },
+                { "window_key", WindowKey },
+                { "pause_media", PauseMedia },
+                { "keep_on_phone", KeepOnPhone },
+                { "on_top", OnTop },
+                { "told_tray", ToldTray },
+                { "record_folder", RecordFolder },
+                { "missed_seen", MissedSeen },
+                { "phone_names", PhoneNames },
             };
         }
 
         /// <summary>ההגדרות לדיווח על תקלה, בלי הטלפונים.</summary>
         public string Summary()
         {
-            return string.Join("\n", Fields().Where(f => f.Key != "phones").Select(f => f.Key + " = " + Text(f.Value)));
+            return string.Join("\n", Fields().Where(f => f.Key != "phones" && f.Key != "phone_names" && f.Key != "record_folder").Select(f => f.Key + " = " + Text(f.Value)));
         }
 
         public void Save()

@@ -6,7 +6,7 @@ $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $out = "$root\build\shots"
 New-Item -ItemType Directory -Force $out | Out-Null
 $refs = @("$fw\WPF\PresentationFramework.dll", "$fw\WPF\PresentationCore.dll", "$fw\WPF\WindowsBase.dll", "$fw\System.Xaml.dll", "$fw\System.Drawing.dll",
-          "$fw\System.Web.Extensions.dll", "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll") | ForEach-Object { "/r:$_" }
+          "$fw\System.Web.Extensions.dll", "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll", "$fw\System.Windows.Forms.dll") | ForEach-Object { "/r:$_" }
 $bridge = "$root\app\bridge"
 if (-not (Test-Path "$bridge\Voice.exe")) { & "$bridge\build.ps1" }        # על מחשב נקי רכיבי העזר עוד לא נבנו
 if (-not (Test-Path "$bridge\Fax.exe")) { & "$root\app\fax\build.ps1" }

@@ -105,6 +105,7 @@ public static class LogicTests
             Numbers();
             Book(dir);
             Groups(dir);
+            History(dir);
             Reports(dir);
             Updates(dir);
             Rejected(dir);
@@ -170,6 +171,11 @@ public static class LogicTests
         Check(PhoneText.FindNumber("חדר 12 קומה 345") == "345" && PhoneText.FindNumber("שלום") == "", "short");
         Check(PhoneText.MacFromId(@"\\?\BTHENUM#{0000111f}#7&1&0&aabbccddeeff_C00000000#{bd41}") == "AA:BB:CC:DD:EE:FF" && PhoneText.MacFromId("x") == "", "mac");
         Check(PhoneText.CleanNumber("(03) 123-45") == "0312345", "clean");
+        Check(PhoneText.CleanNumber("03-1234567p12#") == "031234567,12#" && PhoneText.CleanNumber("031234567PP1w2") == "031234567,,1,2" && PhoneText.CleanNumber("paw 050 p") == "050", "pauses are kept");
+        Check(Contacts.Norm("03-1234567,12") == "031234567" && PhoneText.FindNumber("חייג 031234567,,4# היום") == "031234567,,4#", "pause in text");
+        Check(PhoneText.FindNumber("0501234567,0527654321") == "0501234567", "a comma between two numbers is not a pause");
+        Check(!Contacts.IsName("031234567p12") && Contacts.IsName("p12") && Contacts.IsName("a1"), "pause is not a name");
+        Check(Contacts.ParseVCards(U("BEGIN:VCARD\nFN:x\nTEL:03-1234567P123\nEND:VCARD\n"))[0].Numbers[0] == "031234567,123", "pause in vcard");
     }
 
     static void Book(string dir)
@@ -227,6 +233,30 @@ public static class LogicTests
         File.WriteAllText(Path.Combine(dir, "no", "c.json"), "[{\"name\":\"y\",\"number\":\"2\"}]");
         gone.Save();
         Check(!gone.Unsaved && Names(gone.View("")) == "x|y", "reread merges");
+    }
+
+    static void History(string dir)
+    {
+        var b = new ContactBook(Path.Combine(dir, "history.json"));
+        b.AddCall("M", "0501111111", "MISSED", "20260101T100000", 0);
+        b.AddCall("M", "0502222222", "DIALED", "20260101T110000", 30);
+        b.HideCalls("M", new[] { b.Calls("M")[0] });
+        b.ImportCalls("M", U("BEGIN:VCARD\nTEL:0502222222\nX-IRMC-CALL-DATETIME;DIALED:20260101T110020\nEND:VCARD\n"));
+        Check(b.Calls("M").Count == 1 && b.Calls("M")[0].Number == "0501111111", "a deleted call stays deleted");
+        b.ClearCalls("M");
+        b.AddCall("M", "0503333333", "DIALED", DateTime.Now.AddMinutes(1).ToString("yyyyMMdd'T'HHmmss"), 3);
+        Check(new ContactBook(Path.Combine(dir, "history.json")).Calls("M").Count == 1, "cleared history");
+
+        b.Add("M", "דוד כהן", "03-1234567,12");
+        b.Add("M", "דוד כהן", "0521234567");
+        var back = Contacts.ParseVCards(U(b.Export("M")));
+        Check(back.Count == 1 && back[0].Name == "דוד כהן" && back[0].Numbers.SequenceEqual(new[] { "031234567,12", "0521234567" }), "export");
+
+        string old = Recorder.Folder;
+        Recorder.Folder = dir;
+        File.WriteAllText(Path.Combine(dir, "x 2026-01-01 10-00-20.wav"), "");
+        Check(Recorder.Of("20260101T100000", 60).EndsWith("10-00-20.wav") && Recorder.Of("20260101T120000", 60) == "", "recording of a call");
+        Recorder.Folder = old;
     }
 
     static void Groups(string dir)
@@ -341,6 +371,16 @@ public static class LogicTests
             do call = (Dictionary<string, object>)wait("call");
             while (Json.Str(call, "status") != "Ended");
             Check(phone.CallStatus == "", "ended");
+            phone.Dial("03-1234567,56");
+            do call = (Dictionary<string, object>)wait("call");
+            while (Json.Str(call, "status") != "Talking");
+            Check(Json.Str(call, "number") == "031234567", "dial stops at the pause");
+            until = Clock.Now + 10;
+            while (phone.KeysWaiting > 0 && Clock.Now < until) Thread.Sleep(20);
+            Check(phone.KeysWaiting == 0, "the digits after the pause are sent");
+            phone.Hangup();
+            do call = (Dictionary<string, object>)wait("call");
+            while (Json.Str(call, "status") != "Ended");
             phone.Transfer("calls", phone.Mac);
             var data = (object[])wait("calls");
             Check((string)data[0] == phone.Mac && ((byte[])data[1]).Length > 0, "transfer");

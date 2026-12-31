@@ -45,7 +45,7 @@ namespace KolFax.App
         DispatcherTimer _noticeTimer, _pollTimer;
         readonly List<Action> _boxes = new List<Action>();
         Window _boxWindow;
-        bool _toldTray, _closing;
+        bool _closing;
 
         public MainWindow(Settings settings, bool hidden)
         {
@@ -56,6 +56,9 @@ namespace KolFax.App
             string folder = Path.GetDirectoryName(Program.SettingsPath);
             _ringer = new Ringer(folder, () => _settings.Announce, (ms, a) => After(ms, a), Post);
             _hold = new HoldMusic(folder, e => Post(() => HoldEvent(e)));
+            _play = new Playback(folder, e => Post(() => PlayEvent(e)));
+            _phone.KeepOnPhone = _settings.KeepOnPhone;
+            if (_settings.RecordFolder.Length > 0) Recorder.Folder = _settings.RecordFolder;
             _recorder = new Recorder((kind, what, heard) => Post(() => RecordEvent(kind, what, heard)));
             _popup = new CallPopup(tag => Post(() => PopupEvent(tag)));
             _popup.Key = _settings.AnswerKey;
@@ -79,6 +82,7 @@ namespace KolFax.App
 
             new WindowInteropHelper(this).EnsureHandle();
             _tray = new Tray(Program.IconHandle, AppInfo.Name, TrayEvent, TrayMenu);
+            StartKeys();
             RefreshContacts();
             RefreshCalls();
             AddDebug("📄 קובץ לוג: " + Log.Path);
@@ -93,7 +97,14 @@ namespace KolFax.App
             TellCallBug();
             After(1200, NextBox);
             SaveLater();
+            Microsoft.Win32.SystemEvents.PowerModeChanged += PowerChanged;
             _pollTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(150), DispatcherPriority.Background, (s, e) => Tuck(), Dispatcher);
+        }
+
+        /// <summary>המחשב התעורר: קוראים שוב מהטלפון, כדי לדעת מה הוחמץ.</summary>
+        void PowerChanged(object sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+        {
+            if (e.Mode == Microsoft.Win32.PowerModes.Resume) Post(() => After(15000, () => Sync(_phone.Mac)));
         }
 
         // ── בין ה-threads, וטיימרים ──
@@ -242,6 +253,7 @@ namespace KolFax.App
                     _body.ColumnDefinitions.Add(new ColumnDefinition { Width = El.Star(col[0]), MinWidth = Math.Min(col[1], (work.Width - 40) / 3) });
             }
             TurnPage(_tab);
+            Topmost = _settings.OnTop && !big;
             double width = big ? Math.Min(BigWidth, work.Width - 16) : SmallWidth;
             double height = Math.Min(big ? BigHeight : SmallHeight, work.Height - 16);
             Width = width;
@@ -557,9 +569,10 @@ namespace KolFax.App
             {
                 e.Cancel = true;
                 Hide();
-                if (!_toldTray)
+                if (!_settings.ToldTray)           // פעם אחת בלבד, ולא בכל הפעלה
                 {
-                    _toldTray = true;
+                    _settings.ToldTray = true;
+                    _settings.Save();
                     _tray.SetTip(_tray.Tip, "התוכנה ממשיכה לעבוד כאן, ליד השעון. לסגירה מלאה: לחיצה ימנית ← יציאה.");
                 }
             }
@@ -571,14 +584,17 @@ namespace KolFax.App
             if (_closing) return;
             StopRing();
             _closing = true;
+            Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerChanged;
+            MediaPause.Resume();
             _pollTimer.Stop();
             _hold.Stop(true);           // קודם מחזירים את המיקרופון
+            _play.Stop(true);
             _recorder.Stop(true);
             _fax.Close();
             _tray.Close();
             _popup.Close();
             _phone.Close();
-            SaveWaiting();
+            if (!_erasing) SaveWaiting();
             Application.Current.Shutdown();
         }
 
