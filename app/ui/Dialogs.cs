@@ -6,7 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public class Sheet : Window
     {

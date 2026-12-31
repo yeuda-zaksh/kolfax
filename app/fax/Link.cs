@@ -4,7 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 
-namespace KolFax
+namespace FaksKol
 {
     // Reliable file transfer over the modem. Driven only by samples: Push what was
     // heard, Pull what should be played. Not thread safe; the caller locks.

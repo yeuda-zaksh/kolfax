@@ -12,7 +12,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     /// <summary>מה שמוצג בחלונית.</summary>
     public sealed class PopupView
@@ -57,7 +57,7 @@ namespace KolFax.App
             _on = onEvent;
             _window = new Window
             {
-                Title = "קול-פקס", WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false,
+                Title = "פקס-קול", WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false,
                 Topmost = true, ShowActivated = false, ResizeMode = ResizeMode.NoResize, Width = 372, WindowStartupLocation = WindowStartupLocation.Manual
             };
             _window.SetResourceReference(Control.FontFamilyProperty, "Font");

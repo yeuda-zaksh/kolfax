@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public static class Diag
     {

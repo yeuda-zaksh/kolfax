@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using KolFax;
+using FaksKol;
 
 static class Audio
 {

@@ -3,7 +3,7 @@
 # -Old: every earlier version the file should fit. Keep the exe of each version you give out.
 # The private key stays on the publisher's computer, outside the repository. Back it up: without it no more updates.
 param([Parameter(Mandatory)][string[]]$Old, [Parameter(Mandatory)][string]$New, [Parameter(Mandatory)][string]$Out,
-      [string]$Key = "$env:USERPROFILE\.kolfax\update.key")
+      [string]$Key = "$env:USERPROFILE\.fakskol\update.key")
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $tool = "$root\build\update\Make.exe"

@@ -7,7 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using Dict = System.Collections.Generic.Dictionary<string, object>;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public partial class MainWindow
     {
@@ -127,7 +127,7 @@ namespace KolFax.App
             {
                 Log.Error("the helper was not registered: {0}", error);
                 AddDebug("✗ רכיב הקול לא נרשם ב-Windows");
-                Alert("רכיב הקול לא נרשם", "קול-פקס נפתחה, אבל Windows לא רשם את הרכיב שמעביר את הקול למחשב.\n" + Setup.Explain(error));
+                Alert("רכיב הקול לא נרשם", "פקס-קול נפתחה, אבל Windows לא רשם את הרכיב שמעביר את הקול למחשב.\n" + Setup.Explain(error));
                 return;
             }
             AddDebug("✔ ההכנה הושלמה");

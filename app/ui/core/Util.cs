@@ -9,11 +9,11 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public static class AppInfo
     {
-        public const string Name = "קול-פקס";
+        public const string Name = "פקס-קול";
         public const string Version = "0.0.1.0";     // חייב להתאים ל-AppxManifest.xml
         public static string ShortVersion { get { return Version.EndsWith(".0") ? Version.Substring(0, Version.Length - 2) : Version; } }
     }
@@ -281,7 +281,7 @@ namespace KolFax.App
         {
             get
             {
-                string d = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KolFax");
+                string d = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FaksKol");
                 Directory.CreateDirectory(d);
                 return d;
             }

@@ -9,7 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Map = System.Collections.Generic.Dictionary<string, object>;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public class Contact
     {

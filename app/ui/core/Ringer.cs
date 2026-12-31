@@ -8,7 +8,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     // קובצי WAV פשוטים (PCM): קריאה, כתיבה והחלפה
     internal sealed class WavFile

@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Web.Script.Serialization;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public sealed class Settings
     {

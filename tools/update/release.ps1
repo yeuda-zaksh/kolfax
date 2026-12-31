@@ -8,7 +8,7 @@ $work = "$root\build\update"
 $out = "$work\out"
 New-Item -ItemType Directory -Force "$work\previous", $out | Out-Null
 
-# the last releases that hold KolFax.exe, newest first. Older releases cannot take update files
+# the last releases that hold FaksKol.exe, newest first. Older releases cannot take update files
 $previous = @()
 $releases = gh release list --exclude-drafts --exclude-pre-releases --limit 20 --json tagName | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw "cannot list the releases" }
@@ -16,9 +16,9 @@ foreach ($r in $releases) {
     if ($previous.Count -ge $Versions) { break }
     if ($r.tagName -notmatch "^v\d") { continue }      # the old build-N releases are not a base
     $assets = (gh release view $r.tagName --json assets | ConvertFrom-Json).assets
-    if ($assets.name -notcontains "KolFax.exe") { continue }
+    if ($assets.name -notcontains "FaksKol.exe") { continue }
     $file = "$work\previous\$($r.tagName).exe"
-    gh release download $r.tagName --pattern KolFax.exe --output $file --clobber
+    gh release download $r.tagName --pattern FaksKol.exe --output $file --clobber
     if ($LASTEXITCODE -ne 0) { throw "cannot download $($r.tagName)" }
     $previous += $file
 }
@@ -41,7 +41,7 @@ try {
     # all the paths in one recording; when that is too long, only from the last release
     $counts = @($previous.Count, 1) | Select-Object -Unique
     foreach ($count in $counts) {
-        & "$work\Make.exe" make "$root\build\dist\KolFax.exe" "$out\update.kfu" $key @($previous | Select-Object -First $count)
+        & "$work\Make.exe" make "$root\build\dist\FaksKol.exe" "$out\update.kfu" $key @($previous | Select-Object -First $count)
         if ($LASTEXITCODE -ne 0) { throw "cannot make the update file" }
         & "$work\Audio.exe" "$out\update.kfu" "$out\update.wav" $Speed
         if ($LASTEXITCODE -eq 0) { break }

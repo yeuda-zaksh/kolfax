@@ -7,7 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public static class Glyph
     {

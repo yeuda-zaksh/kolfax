@@ -5,7 +5,7 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Text;
 
-namespace KolFax
+namespace FaksKol
 {
     // Compression made for short documents. Bits are predicted from several context
     // lengths, mixed, and arithmetic coded; the model first "reads" a sample of the

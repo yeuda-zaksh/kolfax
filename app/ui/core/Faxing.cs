@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     /// <summary>onEvent מקבל, מ-thread אחר, את האירועים של Fax.exe כמילון.</summary>
     public class Faxing
@@ -12,7 +12,7 @@ namespace KolFax.App
         /// <summary>האם נשאר מיקרופון או רמקול מושתק, אחרי כיבוי או קריסה באמצע מסמך. Fax.exe רושם אותם בקבצים האלה.</summary>
         public static bool LeftMuted()
         {
-            string d = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? "", "KolFax");
+            string d = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? "", "FaksKol");
             return File.Exists(Path.Combine(d, "mic-muted.txt")) || File.Exists(Path.Combine(d, "speakers-muted.txt"));
         }
 

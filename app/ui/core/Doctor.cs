@@ -10,7 +10,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public static class Doctor
     {
@@ -59,7 +59,7 @@ try {
   $t = $as.MakeGenericMethod([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]]).Invoke($null, @([Windows.Devices.Radios.Radio]::GetRadiosAsync()))
   if ($t.Wait(8000)) { $b = @($t.Result | Where-Object { $_.Kind -eq 'Bluetooth' }); if ($b) { $r.radio = [string]$b[0].State } else { $r.radio = 'None' } }
 } catch {}
-$r.package = [bool](Get-AppxPackage KolFax.*)
+$r.package = [bool](Get-AppxPackage FaksKol.*)
 $r.phonelink = [bool](Get-Process PhoneExperienceHost)
 $key = 'Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\'
 foreach ($p in @(@('privacy','phoneCall'), @('mic','microphone'))) {
@@ -183,7 +183,7 @@ foreach ($x in (Wait-Op ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([Sys
             {
                 found.Add(Make("old_windows", "גרסת Windows ישנה מדי", new[]
                 {
-                    "קול-פקס צריך Windows 11. ב-Windows 10 אין אפשרות לדבר דרך המחשב.",
+                    "פקס-קול צריך Windows 11. ב-Windows 10 אין אפשרות לדבר דרך המחשב.",
                     "פתח את \"הגדרות\" ← \"Windows Update\" ובדוק אם מוצע שדרוג ל-Windows 11.",
                     "אם לא מוצע, צריך מחשב אחר."
                 }, page: "ms-settings:windowsupdate"));
@@ -249,9 +249,9 @@ foreach ($x in (Wait-Op ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([Sys
             else if (IsFalse(facts, "package"))
                 found.Add(Make("package", "רכיב הקול לא רשום ב-Windows", new[]
                 {
-                    "סגור את קול-פקס דרך הסמל ליד השעון.",
-                    "הפעל מחדש את המחשב ופתח שוב את קול-פקס.",
-                    "אם זה חוזר: בדוק שהאנטי-וירוס לא מחק או חסם את HfpBridge.exe, והתקן מחדש את קול-פקס."
+                    "סגור את פקס-קול דרך הסמל ליד השעון.",
+                    "הפעל מחדש את המחשב ופתח שוב את פקס-קול.",
+                    "אם זה חוזר: בדוק שהאנטי-וירוס לא מחק או חסם את HfpBridge.exe, והתקן מחדש את פקס-קול."
                 }, "user"));
 
             if (Json.Str(facts, "privacy") == "Deny")
@@ -307,7 +307,7 @@ foreach ($x in (Wait-Op ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([Sys
                 "כבה והדלק את הטלפון, והדלק בו את הבלוטוס.",
                 "במחשב: \"הגדרות\" ← \"Bluetooth והתקנים\" ← \"הוסף התקן\" ← \"Bluetooth\", ובחר את הטלפון.",
                 "בדוק שאותו מספר מופיע בשני המסכים, ואשר בטלפון כל בקשה, גם לאנשי קשר ולשיחות.",
-                "פתח את קול-פקס ובחר את הטלפון ברשימה."
+                "פתח את פקס-קול ובחר את הטלפון ברשימה."
             };
             if (state.Devices == 0)
             {
@@ -430,7 +430,7 @@ foreach ($x in (Wait-Op ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([Sys
         /// <summary>הכול בטקסט, להעתקה ולשליחה למי שעוזר. notes: מה עוד נעשה במחשב.</summary>
         public static string Report(List<Problem> fixedOnes, List<Problem> problems, IEnumerable<string> notes)
         {
-            var lines = new List<string> { "פתרון תקלות של קול-פקס", "" };
+            var lines = new List<string> { "פתרון תקלות של פקס-קול", "" };
             if (notes != null) lines.AddRange(notes);
             lines.AddRange(fixedOnes.Select(p => "✔ תוקן: " + p.Title));
             if (problems.Count == 0) lines.Add("✔ לא נמצאה תקלה.");

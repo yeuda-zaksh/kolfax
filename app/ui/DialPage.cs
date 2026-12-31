@@ -12,7 +12,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Dict = System.Collections.Generic.Dictionary<string, object>;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public partial class MainWindow
     {

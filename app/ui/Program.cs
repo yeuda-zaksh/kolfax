@@ -8,13 +8,13 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-[assembly: System.Reflection.AssemblyTitle("קול-פקס")]
-[assembly: System.Reflection.AssemblyProduct("קול-פקס")]
-[assembly: System.Reflection.AssemblyDescription("קול-פקס")]
+[assembly: System.Reflection.AssemblyTitle("פקס-קול")]
+[assembly: System.Reflection.AssemblyProduct("פקס-קול")]
+[assembly: System.Reflection.AssemblyDescription("פקס-קול")]
 [assembly: System.Reflection.AssemblyVersion("0.0.1.0")]
 [assembly: System.Reflection.AssemblyFileVersion("0.0.1.0")]
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public static class Program
     {

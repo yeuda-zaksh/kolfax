@@ -1,4 +1,4 @@
-# Builds build\dist\KolFax.exe with the compiler that ships with Windows.
+# Builds build\dist\FaksKol.exe with the compiler that ships with Windows.
 param([string]$ReuseFrom)    # the previous release's exe, see below
 $ErrorActionPreference = 'Stop'
 $app = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -64,8 +64,8 @@ if ($env:KD_BUILD) {
 }
 $sources = @(Get-ChildItem "$app\ui\*.cs", "$app\ui\core\*.cs" | ForEach-Object { $_.FullName })
 
-# the XAML refers to the assembly by name, so the file must be compiled as KolFax.exe
+# the XAML refers to the assembly by name, so the file must be compiled as FaksKol.exe
 & "$fw\csc.exe" /nologo /utf8output /codepage:65001 /target:winexe /platform:x64 /optimize+ /warn:4 `
-    "/win32icon:$bridge\app.ico" "/win32manifest:$app\ui\app.manifest" "/out:$dist\KolFax.exe" $refs $resources $sources
+    "/win32icon:$bridge\app.ico" "/win32manifest:$app\ui\app.manifest" "/out:$dist\FaksKol.exe" $refs $resources $sources
 if ($LASTEXITCODE -ne 0) { throw "build failed" }
 Get-ChildItem $dist\*.exe | ForEach-Object { "{0}  {1:N0} KB" -f $_.Name, ($_.Length / 1KB) }

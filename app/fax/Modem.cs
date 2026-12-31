@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace KolFax
+namespace FaksKol
 {
     // One transmission speed. Every packet of a profile has the same length.
     public sealed class Profile

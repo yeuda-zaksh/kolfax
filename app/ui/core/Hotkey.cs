@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public static class Hotkey
     {

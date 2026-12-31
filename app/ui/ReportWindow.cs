@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public partial class MainWindow
     {
@@ -28,7 +28,7 @@ namespace KolFax.App
         void OpenReport()
         {
             if (_report != null) { _report.Activate(); return; }
-            string system = "קול-פקס " + AppInfo.ShortVersion + ", בנייה " + Updater.Current;
+            string system = "פקס-קול " + AppInfo.ShortVersion + ", בנייה " + Updater.Current;
             var w = _report = new Sheet("שליחת דיווח", 460, this);
             w.Topmost = false;          // שלא יסתיר את הדפדפן
 
@@ -121,7 +121,7 @@ namespace KolFax.App
         // היומן המלא, אחרי אותה הסתרה, למי שירצה לצרף אותו כקובץ. מחזיר את שם הקובץ, או ריק אם לא נשמר
         static string SaveFullReport(List<string> lines)
         {
-            const string name = "kolfax-report.txt";
+            const string name = "fakskol-report.txt";
             try
             {
                 System.IO.File.WriteAllLines(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), name), lines);

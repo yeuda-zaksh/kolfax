@@ -1,5 +1,5 @@
 // שליחה דו-כיוונית בקו עם רעש, השהיה וקפיצות של דגימה אחת (כמו בשיחה אמיתית). TwoWay.exe <רעש> <קפיצות לשנייה> [בתים]
-using System; using System.Collections.Generic; using KolFax;
+using System; using System.Collections.Generic; using FaksKol;
 static class TwoWay
 {
     sealed class Line

@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Threading;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public class TrayItem
     {
@@ -17,8 +17,8 @@ namespace KolFax.App
     public sealed class Tray
     {
         // שם החלון והמנעול זהים לגרסת ה-Python, כדי שבזמן שדרוג הן יזהו זו את זו
-        const string ClassName = "KolFaxTray";
-        const string MutexName = "KolFaxRunning";
+        const string ClassName = "FaksKolTray";
+        const string MutexName = "FaksKolRunning";
         const int WmTray = 0x8001, WmTip = 0x8004;
         public const int WmShow = 0x8002, WmQuitApp = 0x8003;
 

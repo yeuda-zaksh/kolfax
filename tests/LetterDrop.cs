@@ -1,5 +1,5 @@
 // המסמך מוקלט ומושמע בזמן שהרשת מורידה את איכות הדיבור. LetterDrop.exe make <מהירות> <פלט>  |  read <קלט> [קלט נוסף]
-using System; using System.Collections.Generic; using System.IO; using KolFax;
+using System; using System.Collections.Generic; using System.IO; using FaksKol;
 static class LetterDrop
 {
     static byte[] Doc() { var d = new byte[4584]; new Random(5).NextBytes(d); return Link.Pack("a.bin", d); }

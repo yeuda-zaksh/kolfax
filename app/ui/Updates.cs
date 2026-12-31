@@ -7,7 +7,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public partial class MainWindow
     {
@@ -87,7 +87,7 @@ namespace KolFax.App
             {
                 string folder = Path.Combine(Assets.LocalData, "update");
                 Directory.CreateDirectory(folder);
-                path = Path.Combine(folder, "KolFax-new.exe");
+                path = Path.Combine(folder, "FaksKol-new.exe");
                 error = Patch.Apply(exe, patch, path, key);
             }
             catch (IOException e) { error = e.Message; }

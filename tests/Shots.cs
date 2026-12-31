@@ -11,7 +11,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using KolFax.App;
+using FaksKol.App;
 
 static class Shots
 {
@@ -42,7 +42,7 @@ static class Shots
     // בהדגמה: כפתור בחלון הצד יוצר קובץ, והטלפון המדומה מצלצל
     static void Ringing()
     {
-        string flag = Environment.GetEnvironmentVariable("KOLFAX_RING");
+        string flag = Environment.GetEnvironmentVariable("FAKSKOL_RING");
         if (flag == null) return;
         var watch = new System.Threading.Thread(() =>
         {
@@ -193,7 +193,7 @@ static class Shots
         if (args.Length > 0 && args[0] == "--fake") return Fake();
         bool demo = args.Length > 1 && args[1] == "--demo";
         _out = args[0];
-        if (demo) Environment.SetEnvironmentVariable("KOLFAX_RING", Path.Combine(_out, "ring.txt"));
+        if (demo) Environment.SetEnvironmentVariable("FAKSKOL_RING", Path.Combine(_out, "ring.txt"));
         string home = Path.Combine(_out, "home");
         if (Directory.Exists(home)) Directory.Delete(home, true);
         Directory.CreateDirectory(home);

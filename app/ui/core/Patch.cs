@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public static class Patch
     {

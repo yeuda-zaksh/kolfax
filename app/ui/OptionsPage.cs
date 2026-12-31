@@ -8,7 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public partial class MainWindow
     {

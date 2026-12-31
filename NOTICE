@@ -9,15 +9,18 @@ Anyone who distributes this program, its source code or a work based on it
 must keep this credit to @YAHBDK (Apache License 2.0, section 4).
 
 ---
-קול-פקס (Kol-Fax) is based on Diburit 1.22. What was changed:
+פקס-קול (Faks-Kol) is based on Diburit 1.22. What was changed:
 - The whole program was rewritten from Python to C# and WPF (app/ui/*, app/build.ps1), with a new design.
   It uses only what comes with Windows. The Python sources and their tests were removed.
 - app/fax/*: new. Documents sent as sound inside a phone call.
-- app/ui/core/Doctor.cs, app/ui/DoctorWindow.cs: the automatic troubleshooter, new in Kol-Fax.
-- Updates come from the GitHub releases of Kol-Fax, not from Diburit (app/ui/core/Updater.cs).
+- app/ui/core/Doctor.cs, app/ui/DoctorWindow.cs: the automatic troubleshooter, new in Faks-Kol.
+- Updates come from the GitHub releases of Faks-Kol, not from Diburit (app/ui/core/Updater.cs).
 - The name and identifiers were changed, so both programs can be installed side by side.
-- Dialing from web pages (the browser extension) is not part of Kol-Fax.
+- Dialing from web pages (the browser extension) is not part of Faks-Kol.
 - app/fax: when a document does not arrive whole, what was heard is kept in
-  %LOCALAPPDATA%\KolFax\fax-heard.wav on this computer only.
-- app/bridge/*: fixes, and the Kol-Fax name.
+  %LOCALAPPDATA%\FaksKol\fax-heard.wav on this computer only.
+- app/bridge/*: fixes, and the Faks-Kol name.
   The credit is shown in Settings, under About.
+
+The terms of Faks-Kol are in LICENSE (free of charge only, with credit). The Apache License of
+Diburit is in LICENSE-APACHE.

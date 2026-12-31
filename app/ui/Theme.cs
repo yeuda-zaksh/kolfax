@@ -11,7 +11,7 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public static class Theme
     {

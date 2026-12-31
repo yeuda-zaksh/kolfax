@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Win32;
 
-namespace KolFax
+namespace FaksKol
 {
     public sealed class SoundDevice
     {

@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     /// <summary>onEvent מקבל, מכל thread: ("started", נתיב) / ("saved", נתיב, נשמע הצד השני?) / ("failed", סיבה).</summary>
     public class Recorder

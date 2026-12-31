@@ -9,10 +9,10 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using System.Threading;
-using KolFax;
+using FaksKol;
 
-[assembly: AssemblyTitle("קול-פקס")]
-[assembly: AssemblyProduct("קול-פקס")]
+[assembly: AssemblyTitle("פקס-קול")]
+[assembly: AssemblyProduct("פקס-קול")]
 [assembly: AssemblyVersion("0.0.1.0")]
 
 static class Fax
@@ -47,7 +47,7 @@ static class Fax
         Out = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
         var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
         rehearsal = Array.IndexOf(args, "--rehearsal") >= 0; int at = Array.IndexOf(args, "--folder");
-        folder = at >= 0 ? args[at + 1] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "קול-פקס", "מסמכים שהתקבלו");
+        folder = at >= 0 ? args[at + 1] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "פקס-קול", "מסמכים שהתקבלו");
         if (rehearsal) { link.LocalEcho = -100000; hush = Array.IndexOf(args, "--hush") >= 0; }
         link.Log += Note;
         link.Progress += delegate(double f, bool sending) { Emit("progress", "part", f.ToString("0.000", CultureInfo.InvariantCulture), "dir", sending ? "out" : "in", "letter", link.Letters); };
@@ -233,7 +233,7 @@ static class Fax
     }
 
     // הקליטה נקטעה: שומרים את הצלילים שנשמעו, קובץ אחד בכל פעם, כדי שאפשר יהיה לבדוק למה. נמחק כשמסמך מגיע שלם.
-    static string TapePath { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), rehearsal ? "Temp" : "KolFax", "fax-heard.wav"); } }
+    static string TapePath { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), rehearsal ? "Temp" : "FaksKol", "fax-heard.wav"); } }
     static void KeepTape()
     {
         short[] s = link.Tape();
@@ -243,7 +243,7 @@ static class Fax
             catch (Exception e) { Note("tape: " + e.Message); }
         });
     }
-    static string Mine(string name) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), rehearsal ? "Temp" : "KolFax", name); }
+    static string Mine(string name) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), rehearsal ? "Temp" : "FaksKol", name); }
 
     // כמה נקי היה הקו כשנשמע לאחרונה. לפי זה נבחרת המהירות של "השמע למקליט", שבו אין מי שיענה. תקף ל-6 שעות.
     static void KeepLine(double snr)

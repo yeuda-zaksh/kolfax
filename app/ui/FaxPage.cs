@@ -8,7 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Dict = System.Collections.Generic.Dictionary<string, object>;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public partial class MainWindow
     {
@@ -24,7 +24,7 @@ namespace KolFax.App
                 { "nocall", "השיחה הסתיימה לפני שהמסמך נשלח כולו." },
                 { "nosound", "הקול של השיחה לא נמצא במחשב. לחץ בלשונית החיוג על \"קול למחשב\" ונסה שוב." },
                 { "sound", "Windows הפסיק את הקול באמצע. נסה שוב." },
-                { "no answer", "הצד השני לא עונה. ודא שגם אצלו קול-פקס פתוחה והקול במחשב. שליחה חוזרת תמשיך מהמקום שנעצרה." },
+                { "no answer", "הצד השני לא עונה. ודא שגם אצלו פקס-קול פתוחה והקול במחשב. שליחה חוזרת תמשיך מהמקום שנעצרה." },
                 { "size", "הקובץ גדול מדי. אפשר לשלוח עד מגה וחצי בערך." },
                 { "read", "לא הצלחתי לקרוא את הקובץ. אם הוא פתוח בתוכנה אחרת, סגור אותו ונסה שוב." },
                 { "busy", "עוד שליחה בדרך." },
@@ -67,7 +67,7 @@ namespace KolFax.App
                 _state = El.Text("", 13, "OnSurfaceVariant", true, true).Margin(8, 2, 8, 0);
                 _send = El.Button("Filled", "שלח מסמך", () => Choose("send"), Glyph.Send);
                 _letter = El.Button("Tonal", "השמע למקליט", () => Choose("letter"), Glyph.Recorder);
-                _sendHelp = El.Text("כשגם בצד השני פתוחה קול-פקס", 12, "OnSurfaceVariant", false, true).Margin(8, 6, 8, 14);
+                _sendHelp = El.Text("כשגם בצד השני פתוחה פקס-קול", 12, "OnSurfaceVariant", false, true).Margin(8, 6, 8, 14);
                 _letterHelp = El.Text("לקו שמקליט, או כשאין מי שיענה. אחר כך משמיעים את ההקלטה בשיחה, והמסמך מגיע", 12, "OnSurfaceVariant", false, true).Margin(8, 6, 8, 0);
                 _sendHelp.TextAlignment = _letterHelp.TextAlignment = TextAlignment.Center;
                 _acts = new Grid { Margin = new Thickness(0, 14, 0, 0) };
@@ -283,7 +283,7 @@ namespace KolFax.App
                 {
                     _total = (int)Num(m, "seconds");
                     string kind = Json.Str(m, "kind");
-                    Tell(kind == "send" ? "מתקשר לקול-פקס בצד השני… בערך " + Span(_total)
+                    Tell(kind == "send" ? "מתקשר לפקס-קול בצד השני… בערך " + Span(_total)
                         : kind == "letter" ? "משמיע את המסמך, " + Span(_total) + ". לא לנתק."
                         : "משמיע צלילי בדיקה, " + Span(_total) + ".");
                 }

@@ -10,17 +10,17 @@ using System.Text;
 using System.Threading;
 using Microsoft.Win32;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public static class Install
     {
-        public const string Name = "קול-פקס";
-        const string OldName = "KolFax";
+        public const string Name = "פקס-קול";
+        const string OldName = "FaksKol";
         const string Maker = "YAHBDK";
-        const string Listed = "קול-פקס";        // היצרן שמופיע ב"אפליקציות מותקנות". הקרדיט לדיבורית נמצא בהגדרות, ב-NOTICE וב-README
+        const string Listed = "פקס-קול";        // היצרן שמופיע ב"אפליקציות מותקנות". הקרדיט לדיבורית נמצא בהגדרות, ב-NOTICE וב-README
         public const string Credit = "\u202bמבוסס על דיבורית, תוכנה בקוד פתוח של \u202a@" + Maker + "\u202c\u202c";
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\KolFax";
+        const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\FaksKol";
         const int Desktop = 0x10, Programs = 2;
         static readonly string[] UserFiles = { "contacts.json", "settings.json" };
 
@@ -34,7 +34,7 @@ namespace KolFax.App
 
         public static string InstalledExe()
         {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\KolFax\KolFax.exe");
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\FaksKol\FaksKol.exe");
         }
 
         /// <summary>false רק לעותק שגרסה קודמת התקינה. הוא ממשיך לשמור במקום שבו שמר.</summary>
@@ -60,13 +60,14 @@ namespace KolFax.App
             return DataDir();
         }
 
-        // מי שהתקין בעבר ופתח עכשיו קובץ חדש ממקום אחר: אנשי הקשר וההגדרות באים איתו, פעם אחת
+        // מי שהתקין את התוכנה בשם הקודם (קול-פקס): אנשי הקשר וההגדרות באים איתו, פעם אחת
         static void BringData(string to)
         {
-            if (!File.Exists(InstalledExe()) || UserFiles.Any(f => File.Exists(Path.Combine(to, f)))) return;
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!File.Exists(Path.Combine(local, @"Programs\KolFax\KolFax.exe")) || UserFiles.Any(f => File.Exists(Path.Combine(to, f)))) return;
             foreach (var f in UserFiles)
             {
-                string from = Path.Combine(DataDir(), f);
+                string from = Path.Combine(local, "KolFax", f);
                 if (File.Exists(from)) File.Copy(from, Path.Combine(to, f));
             }
         }
@@ -76,9 +77,9 @@ namespace KolFax.App
         {
             using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
             {
-                if (on == true) k.SetValue("KolFax", "\"" + CurrentExe() + "\" --tray", RegistryValueKind.String);
-                else if (on == false) k.DeleteValue("KolFax", false);
-                return !string.IsNullOrEmpty(k.GetValue("KolFax") as string);
+                if (on == true) k.SetValue("FaksKol", "\"" + CurrentExe() + "\" --tray", RegistryValueKind.String);
+                else if (on == false) k.DeleteValue("FaksKol", false);
+                return !string.IsNullOrEmpty(k.GetValue("FaksKol") as string);
             }
         }
 
@@ -87,7 +88,7 @@ namespace KolFax.App
         {
             using (var k = Registry.CurrentUser.OpenSubKey(RunKey))
             {
-                var command = k == null ? null : k.GetValue("KolFax") as string;
+                var command = k == null ? null : k.GetValue("FaksKol") as string;
                 if (string.IsNullOrEmpty(command) || File.Exists(command.Split(new[] { '"' }, StringSplitOptions.RemoveEmptyEntries)[0])) return;
             }
             Autostart(true);

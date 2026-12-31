@@ -10,7 +10,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public sealed class Release
     {
@@ -45,7 +45,7 @@ namespace KolFax.App
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;       // TLS 1.2
             var r = (HttpWebRequest)WebRequest.Create(url);
-            r.UserAgent = "KolFax";
+            r.UserAgent = "FaksKol";
             r.Timeout = r.ReadWriteTimeout = 20000;
             return r;
         }
@@ -61,7 +61,7 @@ namespace KolFax.App
         public static Release Parse(string json)
         {
             var data = Json.ParseObject(json);
-            string tag = data == null ? "" : Json.Str(data, "tag_name"), name = "KolFax.exe";
+            string tag = data == null ? "" : Json.Str(data, "tag_name"), name = "FaksKol.exe";
             Version version;
             if (!tag.StartsWith("v", StringComparison.Ordinal) || !Version.TryParse(tag.Substring(1) + ".0", out version))
                 throw new InvalidDataException("unknown release");
@@ -93,7 +93,7 @@ namespace KolFax.App
         {
             Clean();
             Directory.CreateDirectory(Folder());
-            string path = Path.Combine(Folder(), "KolFax-new.exe");
+            string path = Path.Combine(Folder(), "FaksKol-new.exe");
             long done = 0;
             using (var response = Request(release.Url).GetResponse())
             using (var from = response.GetResponseStream())

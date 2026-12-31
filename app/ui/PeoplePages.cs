@@ -10,7 +10,7 @@ using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     /// <summary>שורה ברשימה. השמות נקשרים מתוך התבנית.</summary>
     public sealed class PersonRow
@@ -46,7 +46,7 @@ namespace KolFax.App
         };
 
         const string PersonXaml =
-            "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:k='clr-namespace:KolFax.App;assembly=KolFax'>" +
+            "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:k='clr-namespace:FaksKol.App;assembly=FaksKol'>" +
             "<DockPanel Height='52'>" +
             "<Grid DockPanel.Dock='Left' Width='40' Height='40' Margin='0,0,12,0'>" +
             "<Ellipse Fill='{Binding Tint}'/>" +

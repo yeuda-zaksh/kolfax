@@ -6,7 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public static class Report
     {
@@ -89,9 +89,9 @@ $pc = Get-CimInstance Win32_ComputerSystem
 'cpu: ' + (Get-CimInstance Win32_Processor).Name
 Get-CimInstance Win32_PnPSignedDriver | Where-Object { $_.DeviceClass -in 'BLUETOOTH','MEDIA' } | ForEach-Object { 'driver: ' + $_.DeviceName + ' | ' + $_.DriverVersion + ' | ' + $_.Manufacturer } | Sort-Object -Unique
 foreach ($s in Get-CimInstance Win32_SoundDevice) { 'sound: ' + $s.Name + ' | ' + $s.Status }
-foreach ($p in Get-AppxPackage KolFax.*) { 'package: ' + $p.Version + ' ' + $p.Status }
+foreach ($p in Get-AppxPackage FaksKol.*) { 'package: ' + $p.Version + ' ' + $p.Status }
 'developer mode: ' + (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock').AllowDevelopmentWithoutDevLicense
-foreach ($e in Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000,1026; StartTime=(Get-Date).AddDays(-7)} | Where-Object { $_.Message -match 'KolFax|HfpBridge|Voice\.exe|Fax\.exe' } | Select-Object -First 5) { 'crash: ' + $e.TimeCreated.ToString('s') + ' ' + ($e.Message -replace '\s+', ' ').Substring(0, [math]::Min(600, ($e.Message -replace '\s+', ' ').Length)) }
+foreach ($e in Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000,1026; StartTime=(Get-Date).AddDays(-7)} | Where-Object { $_.Message -match 'FaksKol|HfpBridge|Voice\.exe|Fax\.exe' } | Select-Object -First 5) { 'crash: ' + $e.TimeCreated.ToString('s') + ' ' + ($e.Message -replace '\s+', ' ').Substring(0, [math]::Min(600, ($e.Message -replace '\s+', ' ').Length)) }
 ";
 
         public static string Hardware()

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public static class MediaPause
     {

@@ -5,7 +5,7 @@ using System.Security;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public static class Setup
     {
@@ -14,7 +14,7 @@ namespace KolFax.App
         const int CallsBuild = 20348;      // לפי התיעוד של מיקרוסופט, מכאן יש ב-Windows את החלק שמחייג, עונה ומעביר את הקול
 
         public const string OldWindowsText = "ב-Windows שבמחשב הזה חסר החלק שמחייג, עונה ומעביר את הקול, "
-            + "ולכן אי אפשר לדבר בו דרך המחשב. כדי להשתמש בקול-פקס צריך Windows 11.";
+            + "ולכן אי אפשר לדבר בו דרך המחשב. כדי להשתמש בפקס-קול צריך Windows 11.";
         public const string Missing = "Windows.ApplicationModel.Calls";       // מופיע בשגיאה של Windows כשהחלק הזה חסר (דיווח של משתמש, 2026-12-25)
 
         public static void Unpack()
@@ -27,7 +27,7 @@ namespace KolFax.App
         {
             Unpack();
             string exe = Path.Combine(Assets.Folder, "HfpBridge.exe");
-            const string name = "KolFaxBridge.exe";
+            const string name = "FaksKolBridge.exe";
             string alias = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\" + name);
             if (File.Exists(alias)) return new[] { alias };
             foreach (var d in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
@@ -101,10 +101,10 @@ namespace KolFax.App
                     + "1. פותחים בתפריט התחל את \"שירותים\" (services.msc).\n"
                     + "2. לחיצה כפולה על \"חומת האש של Windows Defender\".\n"
                     + "3. בסוג ההפעלה בוחרים \"אוטומטי\" ולוחצים אישור.\n"
-                    + "4. מפעילים מחדש את המחשב ופותחים שוב את קול-פקס.\n\n"
+                    + "4. מפעילים מחדש את המחשב ופותחים שוב את פקס-קול.\n\n"
                     + "אם אי אפשר לשנות את זה, כנראה תוכנה אחרת או הגדרה במחשב כיבתה את השירות.";
             var code = Regex.Match(err, "0x[0-9A-Fa-f]{8}");
-            return "הפעל מחדש את המחשב ופתח שוב את קול-פקס.\nהפרטים המלאים נשמרו ביומן."
+            return "הפעל מחדש את המחשב ופתח שוב את פקס-קול.\nהפרטים המלאים נשמרו ביומן."
                 + (code.Success ? "\n\nקוד השגיאה: " + code.Value : "");
         }
 
@@ -117,7 +117,7 @@ namespace KolFax.App
         public static void Unregister()
         {
             string output, error;
-            if (PowerShell("Get-AppxPackage KolFax.* | Remove-AppxPackage", out output, out error) == -1)
+            if (PowerShell("Get-AppxPackage FaksKol.* | Remove-AppxPackage; Get-AppxPackage KolFax.* | Remove-AppxPackage", out output, out error) == -1)
                 Log.Warn("unregister: {0}", error);
         }
 
@@ -126,7 +126,7 @@ namespace KolFax.App
         {
             // מסירים קודם כל רישום ישן או שבור, ואז רושמים נקי
             const string script = "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
-                + "foreach($p in @(Get-AppxPackage KolFax.*)){"
+                + "foreach($p in @(Get-AppxPackage FaksKol.*)+@(Get-AppxPackage KolFax.*)){"
                 + "try{$p|Remove-AppxPackage -ErrorAction Stop; Write-Output ('removed '+$p.PackageFullName)}"
                 + "catch{Write-Output ('remove failed: '+$_.Exception.Message)}};"
                 + "try{Add-AppxPackage -Register (Join-Path $env:KD_DIR 'AppxManifest.xml') "

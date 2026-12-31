@@ -12,7 +12,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Threading;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     /// <summary>onEvent מקבל, מ-thread אחר: "ready" / "back" / "failed" לפני שהתחיל / "lost" נפל באמצע.</summary>
     public class HoldMusic

@@ -3,7 +3,7 @@ using System;
 using System.Globalization;
 using System.IO;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     /// <summary>onEvent מקבל, מכל thread: "pos", "back" (הקובץ נגמר או נעצר), "deaf" (השיחה לא עברה לרכיב), "failed".</summary>
     public class Playback

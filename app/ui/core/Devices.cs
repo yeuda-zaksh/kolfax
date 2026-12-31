@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public sealed class AudioDevice
     {

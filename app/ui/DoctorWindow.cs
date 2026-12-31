@@ -6,7 +6,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace KolFax.App
+namespace FaksKol.App
 {
     public partial class MainWindow
     {
