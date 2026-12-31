@@ -1,5 +1,9 @@
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      speed: { description: "מהירות ההקלטה לעדכון בטלפון (1 איטית ובטוחה, 4 מהירה)", type: choice, options: ["1", "2", "3", "4"], default: "1" }
 permissions: { contents: read }
 env: { NOPAUSE: "1" }
 jobs:
@@ -8,10 +12,13 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: cmd /c build.bat
-        env: { KD_BUILD: "${{ github.run_number }}" }
+      - name: build, and make the update for the phone
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/update/release.ps1 -Speed ${{ inputs.speed || '1' }}
+        env: { KD_BUILD: "${{ github.run_number }}", GH_TOKEN: "${{ github.token }}", UPDATE_KEY: "${{ secrets.UPDATE_KEY }}" }
       - uses: actions/upload-artifact@v4
         with: { name: KolFax, path: build/dist/*.exe, retention-days: 14 }
+      - uses: actions/upload-artifact@v4
+        with: { name: update, path: build/update/out/*, retention-days: 14, if-no-files-found: ignore }
   test:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -59,7 +66,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: out }
       - run: |
-          cd out && mv KolFax/Setup.exe KolFax-Setup.exe && mv KolFax/Portable.exe KolFax-Portable.exe 
+          cd out && mv KolFax/KolFax.exe KolFax.exe
+          # one program; the old names are for copies that still look for them when updating
+          cp KolFax.exe KolFax-Setup.exe && cp KolFax.exe KolFax-Portable.exe
           if [ -d shots ]; then (cd shots && zip -q ../shots.zip *.png); fi
+          files=$(ls shots.zip update/update.kfu update/update.wav 2>/dev/null || true)
           sha256sum *.exe | tee SHA256.txt
-          gh release create "build-${{ github.run_number }}" KolFax-Setup.exe KolFax-Portable.exe $(ls shots.zip 2>/dev/null) SHA256.txt --target "${{ github.sha }}" --title "Kol-Fax build ${{ github.run_number }}" --notes "Tests: ${{ needs.test.result }}"
+          gh release create "build-${{ github.run_number }}" KolFax.exe KolFax-Setup.exe KolFax-Portable.exe $files SHA256.txt --target "${{ github.sha }}" --title "Kol-Fax build ${{ github.run_number }}" --notes "Tests: ${{ needs.test.result }}"
+      # מעלה את ההקלטה לשלוחה בקו. רק כשהוגדר הסוד YEMOT_TOKEN. המשתנה YEMOT_PATH משנה את היעד
+      - name: upload the recording to the phone line
+        env: { YEMOT_TOKEN: "${{ secrets.YEMOT_TOKEN }}", YEMOT_PATH: "${{ vars.YEMOT_PATH || 'ivr2:3/000.wav' }}" }
+        run: |
+          if [ -z "$YEMOT_TOKEN" ]; then echo "::notice::YEMOT_TOKEN is not set, nothing was uploaded"; exit 0; fi
+          if [ ! -f out/update/update.wav ]; then echo "::notice::no recording in this release"; exit 0; fi
+          answer=$(curl -sS --fail --retry 3 --form-string "token=$YEMOT_TOKEN" --form-string "path=$YEMOT_PATH" --form-string "convertAudio=1" \
+            -F "file=@out/update/update.wav" https://www.call2all.co.il/ym/api/UploadFile)
+          echo "$answer" | jq -e '.responseStatus == "OK"' >/dev/null || { echo "::error::the line did not take the file: $(echo "$answer" | jq -r '.message // .responseStatus')"; exit 1; }

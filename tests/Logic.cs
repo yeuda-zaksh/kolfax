@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -31,13 +32,13 @@ public static class LogicTests
     static void Updates(string dir)
     {
         string sha = new string('a', 64);
-        string json = "{\"tag_name\":\"build-30\",\"assets\":[{\"name\":\"KolFax-Setup.exe\",\"size\":5,\"digest\":\"sha256:" + sha + "\",\"browser_download_url\":\"https://github.com/" + Updater.Repo + "/releases/download/build-30/KolFax-Setup.exe\"}]}";
-        var r = Updater.Parse(json, false);
+        string json = "{\"tag_name\":\"build-30\",\"assets\":[{\"name\":\"KolFax.exe\",\"size\":5,\"digest\":\"sha256:" + sha + "\",\"browser_download_url\":\"https://github.com/" + Updater.Repo + "/releases/download/build-30/KolFax.exe\"}]}";
+        var r = Updater.Parse(json);
         Check(r.Build == 30 && r.Sha256 == sha && r.Size == 5, "release is read");
         foreach (var bad in new[] { json.Replace("https://github.com/", "https://example.com/"), json.Replace("sha256:", "md5:"), "{}" })
         {
             bool refused = false;
-            try { Updater.Parse(bad, false); }
+            try { Updater.Parse(bad); }
             catch (InvalidDataException) { refused = true; }
             Check(refused, "bad release is refused");
         }
@@ -93,6 +94,55 @@ public static class LogicTests
 
     static string Names(IEnumerable<Contact> rows) { return string.Join("|", rows.Select(r => r.Name).OrderBy(n => n, StringComparer.Ordinal)); }
 
+    // קובץ עדכון שמגיע בטלפון (Patch.cs)
+    static void Patches(string dir)
+    {
+        var random = new Random(1);
+        var old = new byte[200000];
+        random.NextBytes(old);
+        var next = (byte[])old.Clone();
+        next[1000] ^= 1;
+        next[150000] ^= 1;
+        string a = Path.Combine(dir, "old.bin"), b = Path.Combine(dir, "new.bin"), p = Path.Combine(dir, "u.kfu"), o = Path.Combine(dir, "out.bin");
+        File.WriteAllBytes(a, old);
+        File.WriteAllBytes(b, next);
+        byte[] secret, open, other;
+        var options = new CngKeyCreationParameters { ExportPolicy = CngExportPolicies.AllowPlaintextExport };
+        using (var k = CngKey.Create(CngAlgorithm.ECDsaP256, null, options))
+        {
+            secret = k.Export(CngKeyBlobFormat.EccPrivateBlob);
+            open = k.Export(CngKeyBlobFormat.EccPublicBlob);
+        }
+        using (var k = CngKey.Create(CngAlgorithm.ECDsaP256)) other = k.Export(CngKeyBlobFormat.EccPublicBlob);
+        Patch.Make(a, b, p, secret);
+        Check(new FileInfo(p).Length < 2000, "patch is small");
+        Check(Patch.Apply(a, p, o, open) == "" && Convert.ToBase64String(File.ReadAllBytes(o)) == Convert.ToBase64String(next), "patch applies exactly");
+        Check(Patch.Apply(b, p, o, open).Contains("כבר מותקן"), "patch already installed");
+        File.WriteAllBytes(o, new byte[10]);
+        Check(Patch.Apply(o, p, o + "2", open).Contains("לגרסה אחרת"), "patch for another version");
+        Check(Patch.Apply(a, p, o, other).Contains("לא חתום"), "patch of another publisher");
+        // קובץ עם שני מסלולים: כל גרסה ישנה מגיעה לחדשה
+        var older = (byte[])old.Clone();
+        older[50] ^= 1;
+        string c = Path.Combine(dir, "older.bin"), m = Path.Combine(dir, "multi.kfu");
+        File.WriteAllBytes(c, older);
+        Patch.Make(new[] { a, c }, b, m, secret);
+        foreach (var from in new[] { a, c })
+            Check(Patch.Apply(from, m, o, open) == "" && Convert.ToBase64String(File.ReadAllBytes(o)) == Convert.ToBase64String(next), "multi patch from " + Path.GetFileName(from));
+        Check(Patch.Apply(b, m, o, open).Contains("כבר מותקן"), "multi patch already installed");
+        File.WriteAllBytes(o, new byte[10]);
+        Check(Patch.Apply(o, m, o + "2", open).Contains("לגרסה אחרת"), "multi patch for another version");
+        Check(Patch.Apply(a, m, o, other).Contains("לא חתום"), "multi patch of another publisher");
+        File.WriteAllBytes(m, File.ReadAllBytes(m).Take(100).ToArray());
+        Check(Patch.Apply(a, m, o, open).Contains("פגום"), "cut multi patch");
+        var bytes = File.ReadAllBytes(p);
+        bytes[bytes.Length - 1] ^= 1;
+        File.WriteAllBytes(p, bytes);
+        Check(Patch.Apply(a, p, o, open).Contains("לא חתום"), "changed patch");
+        File.WriteAllBytes(p, new byte[5]);
+        Check(Patch.Apply(a, p, o, open).Contains("פגום"), "broken patch");
+    }
+
     public static int Main(string[] args)
     {
         if (args.Length > 0 && args[0] == "--fake") return FakeBridge();
@@ -108,6 +158,7 @@ public static class LogicTests
             Reports(dir);
             Updates(dir);
             Rejected(dir);
+            Patches(dir);
             SettingsFile(dir);
             PhoneWithFake();
             Console.WriteLine("logic ALL OK ({0} checks)", _count);

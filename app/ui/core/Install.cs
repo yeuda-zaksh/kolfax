@@ -1,11 +1,10 @@
-// התקנה חד-פעמית: העתקה למחשב, קיצורי דרך, ועלייה עם Windows. בלי הרשאות מנהל.
+// התוכנה היא קובץ אחד שפועל מכל מקום. כאן: איפה שומרים, עלייה עם Windows, והסרה של עותק שהותקן בגרסה קודמת.
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.ComTypes;
 using System.Security;
 using System.Text;
 using System.Threading;
@@ -23,6 +22,7 @@ namespace KolFax.App
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\KolFax";
         const int Desktop = 0x10, Programs = 2;
+        static readonly string[] UserFiles = { "contacts.json", "settings.json" };
 
         // מה שהתוכנה שומרת. מוחקים רק את אלה, ורק אם המשתמש ביקש
         static readonly string[] OwnFiles = { "contacts.json", "contacts.json.bad", "settings.json", "ringtone.wav", "ringtone.new.wav", "ringtone.new", "crash.txt",
@@ -37,10 +37,10 @@ namespace KolFax.App
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\KolFax\KolFax.exe");
         }
 
-        /// <summary>הגרסה הניידת נבנית עם קובץ סימון בפנים.</summary>
-        public static bool Portable() { return Assets.Has("portable.txt"); }
+        /// <summary>false רק לעותק שגרסה קודמת התקינה. הוא ממשיך לשמור במקום שבו שמר.</summary>
+        public static bool Portable() { return !string.Equals(Path.GetFullPath(CurrentExe()), Path.GetFullPath(InstalledExe()), StringComparison.OrdinalIgnoreCase); }
 
-        /// <summary>איפה שומרים הכול: בגרסה ניידת ליד הקובץ, ואם אי אפשר לכתוב שם - במחשב.</summary>
+        /// <summary>איפה שומרים הכול: ליד הקובץ, ואם אי אפשר לכתוב שם - במחשב.</summary>
         public static string Home()
         {
             if (Portable())
@@ -51,6 +51,7 @@ namespace KolFax.App
                     string probe = Path.Combine(d, "~בדיקה.tmp");
                     File.WriteAllText(probe, "");
                     File.Delete(probe);
+                    BringData(d);
                     return d;
                 }
                 catch (IOException) { }
@@ -59,11 +60,15 @@ namespace KolFax.App
             return DataDir();
         }
 
-        /// <summary>האם זה קובץ ההתקנה, ולא התוכנה שכבר מותקנת או הגרסה הניידת.</summary>
-        public static bool Needed()
+        // מי שהתקין בעבר ופתח עכשיו קובץ חדש ממקום אחר: אנשי הקשר וההגדרות באים איתו, פעם אחת
+        static void BringData(string to)
         {
-            return Assets.Has("HfpBridge.exe") && !Portable()
-                && !string.Equals(Path.GetFullPath(CurrentExe()), Path.GetFullPath(InstalledExe()), StringComparison.OrdinalIgnoreCase);
+            if (!File.Exists(InstalledExe()) || UserFiles.Any(f => File.Exists(Path.Combine(to, f)))) return;
+            foreach (var f in UserFiles)
+            {
+                string from = Path.Combine(DataDir(), f);
+                if (File.Exists(from)) File.Copy(from, Path.Combine(to, f));
+            }
         }
 
         /// <summary>on=null: בדיקה בלבד.</summary>
@@ -71,50 +76,21 @@ namespace KolFax.App
         {
             using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
             {
-                if (on == true) k.SetValue("KolFax", "\"" + InstalledExe() + "\" --tray", RegistryValueKind.String);
+                if (on == true) k.SetValue("KolFax", "\"" + CurrentExe() + "\" --tray", RegistryValueKind.String);
                 else if (on == false) k.DeleteValue("KolFax", false);
                 return !string.IsNullOrEmpty(k.GetValue("KolFax") as string);
             }
         }
 
-        // IShellLinkW ישירות, כי הדרך הרגילה נכשלת בשמות בעברית. הסדר של הפונקציות חייב להתאים לממשק של Windows
-        [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface IShellLinkW
+        /// <summary>הקובץ הועבר למקום אחר: מעדכנים את ההפעלה עם Windows למקום החדש.</summary>
+        public static void FollowAutostart()
         {
-            void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int size, IntPtr data, uint flags);
-            void GetIDList(out IntPtr list);
-            void SetIDList(IntPtr list);
-            void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder name, int size);
-            void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string name);
-            void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder dir, int size);
-            void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string dir);
-            void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder args, int size);
-            void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
-            void GetHotkey(out short key);
-            void SetHotkey(short key);
-            void GetShowCmd(out int show);
-            void SetShowCmd(int show);
-            void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int size, out int index);
-            void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
-            void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
-            void Resolve(IntPtr hwnd, uint flags);
-            void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
-        }
-
-        [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
-        class ShellLink { }
-
-        static void Shortcut(string lnk, string target)
-        {
-            object o = new ShellLink();
-            try
+            using (var k = Registry.CurrentUser.OpenSubKey(RunKey))
             {
-                var link = (IShellLinkW)o;
-                link.SetPath(target);
-                link.SetWorkingDirectory(Path.GetDirectoryName(target));
-                ((IPersistFile)o).Save(lnk, true);
+                var command = k == null ? null : k.GetValue("KolFax") as string;
+                if (string.IsNullOrEmpty(command) || File.Exists(command.Split(new[] { '"' }, StringSplitOptions.RemoveEmptyEntries)[0])) return;
             }
-            finally { Marshal.FinalReleaseComObject(o); }
+            Autostart(true);
         }
 
         static string Folder(int csidl)
@@ -123,8 +99,6 @@ namespace KolFax.App
             if (!string.IsNullOrEmpty(test)) return test;
             return Environment.GetFolderPath(csidl == Desktop ? Environment.SpecialFolder.DesktopDirectory : Environment.SpecialFolder.Programs);
         }
-
-        public static string DesktopLink() { return Path.Combine(Folder(Desktop), Name + ".lnk"); }
 
         /// <summary>הרישום שמציג את התוכנה בהגדרות Windows, תחת "אפליקציות מותקנות".</summary>
         public static void ListInWindows(long size)
@@ -216,57 +190,6 @@ namespace KolFax.App
             info.EnvironmentVariables["KD_EXE"] = exe;
             info.EnvironmentVariables["KD_DIR"] = Path.GetDirectoryName(exe);
             using (Process.Start(info)) { }
-        }
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        static extern bool MoveFileExW(string from, string to, int flags);
-
-        /// <summary>מחזיר "" בהצלחה, אחרת הודעת שגיאה.</summary>
-        public static string Run(bool desktop, bool start)
-        {
-            try
-            {
-                string src = CurrentExe(), dst = InstalledExe();
-                Directory.CreateDirectory(Path.GetDirectoryName(dst));
-                Tray.TellRunning(Tray.WmQuitApp);          // סוגר גרסה קודמת לפני שמחליפים
-                for (int i = 0; ; i++)
-                {
-                    int error;
-                    try
-                    {
-                        File.Copy(src, dst + ".new", true);
-                        if (MoveFileExW(dst + ".new", dst, 1)) break;
-                        error = Marshal.GetLastWin32Error();
-                        if (error != 5 && error != 32) return new Win32Exception(error).Message;     // רק "תפוס" שווה ניסיון נוסף
-                    }
-                    catch (UnauthorizedAccessException) { }
-                    catch (IOException e)
-                    {
-                        if ((Marshal.GetHRForException(e) & 0xFFFF) != 32) throw;
-                    }
-                    if (i == 39) return "התוכנה הקודמת עדיין פתוחה. סגור אותה ליד השעון (לחיצה ימנית ← יציאה) ונסה שוב.";
-                    Thread.Sleep(500);
-                }
-                string old = Path.Combine(Path.GetDirectoryName(src), "contacts.json");
-                string now = Path.Combine(DataDir(), "contacts.json");
-                if (File.Exists(old) && !File.Exists(now)) File.Copy(old, now);
-                Autostart(start);
-                foreach (var csidl in new[] { Desktop, Programs })
-                {
-                    Remove(Path.Combine(Folder(csidl), OldName + ".lnk"));
-                    if (csidl == Desktop && !desktop) continue;
-                    try { Shortcut(Path.Combine(Folder(csidl), Name + ".lnk"), dst); }
-                    catch (COMException e) { Log.Warn("shortcut: {0}", e.Message); }
-                    catch (IOException e) { Log.Warn("shortcut: {0}", e.Message); }
-                    catch (UnauthorizedAccessException e) { Log.Warn("shortcut: {0}", e.Message); }
-                }
-                ListInWindows(new FileInfo(dst).Length);
-                RemoveExtension(DataDir());
-                return "";
-            }
-            catch (IOException e) { return e.Message; }
-            catch (UnauthorizedAccessException e) { return e.Message; }
-            catch (SecurityException e) { return e.Message; }
         }
     }
 }

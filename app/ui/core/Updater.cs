@@ -48,17 +48,17 @@ namespace KolFax.App
         }
 
         /// <summary>הגרסה האחרונה שפורסמה. זורק שגיאה כשאי אפשר לבדוק.</summary>
-        public static Release Check(bool portable)
+        public static Release Check()
         {
             using (var response = Request(Latest).GetResponse())
             using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
-                return Parse(reader.ReadToEnd(), portable);
+                return Parse(reader.ReadToEnd());
         }
 
-        public static Release Parse(string json, bool portable)
+        public static Release Parse(string json)
         {
             var data = Json.ParseObject(json);
-            string tag = data == null ? "" : Json.Str(data, "tag_name"), name = portable ? "KolFax-Portable.exe" : "KolFax-Setup.exe";
+            string tag = data == null ? "" : Json.Str(data, "tag_name"), name = "KolFax.exe";
             int build;
             if (!tag.StartsWith("build-", StringComparison.Ordinal) || !int.TryParse(tag.Substring(6), out build))
                 throw new InvalidDataException("unknown release");

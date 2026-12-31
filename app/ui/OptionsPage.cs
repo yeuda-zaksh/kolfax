@@ -69,6 +69,10 @@ namespace KolFax.App
             });
             choice("תצוגה", new[] { "מסך אחד גדול", "חלון קטן" }, _settings.Big ? "מסך אחד גדול" : "חלון קטן", v => ChooseView(v == "מסך אחד גדול"));
 
+            section("הפעלה");
+            add(El.Switch("הפעל עם Windows", Install.Autostart(), on => Install.Autostart(on)));
+            note("התוכנה תחכה ליד השעון, ותקפיץ חלונית כשמתקשרים.");
+
             section("מסמכים");
             add(El.Switch("להשתיק את הרמקול כשמסמך מתקבל", _settings.Hush, on => { _settings.Hush = on; _settings.Save(); _fax.Hush(); }));
             note("הצלילים של המסמך לא יישמעו, והתוכנה תקלוט אותם כרגיל. כשהם נגמרים הקול חוזר לבד.");

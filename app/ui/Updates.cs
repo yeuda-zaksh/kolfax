@@ -34,12 +34,11 @@ namespace KolFax.App
         {
             if (_checking) return;
             _checking = true;
-            bool portable = Install.Portable();
             Proc.Background(() =>
             {
                 Release found = null;
                 string error = "";
-                try { found = Updater.Check(portable); }
+                try { found = Updater.Check(); }
                 catch (WebException e) { error = e.Message; }
                 catch (IOException e) { error = e.Message; }
                 catch (ArgumentException e) { error = e.Message; }              // תשובה שאינה JSON, למשל עמוד חסימה
@@ -71,6 +70,47 @@ namespace KolFax.App
             _offered = release.Build;
             Box("עדכון", "יש גרסה חדשה", "להוריד ולהתקין עכשיו? התוכנה תיסגר ותיפתח מחדש.\nאנשי הקשר וההגדרות נשארים.",
                 action: "עדכן", onAction: () => Fetch(release), close: "לא עכשיו", now: now);
+        }
+
+        /// <summary>קובץ עדכון שהגיע בטלפון.</summary>
+        public void OfferPatch(string patch)
+        {
+            if (_call != null)          // העדכון מגיע באמצע שיחה, ומציעים אחרי שהיא נגמרת
+            {
+                After(5000, () => OfferPatch(patch));
+                return;
+            }
+            var key = Assets.Bytes("update.pub");
+            if (key == null) return;
+            string exe = Assembly.GetExecutingAssembly().Location, path = "", error;
+            try
+            {
+                string folder = Path.Combine(Assets.LocalData, "update");
+                Directory.CreateDirectory(folder);
+                path = Path.Combine(folder, "KolFax-new.exe");
+                error = Patch.Apply(exe, patch, path, key);
+            }
+            catch (IOException e) { error = e.Message; }
+            catch (UnauthorizedAccessException e) { error = e.Message; }
+            catch (System.Security.Cryptography.CryptographicException e) { error = e.Message; }
+            if (error.Length > 0)
+            {
+                Log.Warn("patch {0}: {1}", patch, error);
+                Alert("העדכון לא הותקן", error);
+                return;
+            }
+            Box("עדכון", "התקבל עדכון", "להתקין עכשיו? התוכנה תיסגר ותיפתח מחדש.\nאנשי הקשר וההגדרות נשארים.",
+                action: "עדכן", onAction: () =>
+                {
+                    try { Updater.Start(path, exe, !IsVisible); }
+                    catch (Win32Exception e)
+                    {
+                        Log.Error("update start: {0}", e.Message);
+                        Alert("העדכון לא הצליח", "Windows לא הפעיל את הקובץ החדש.");
+                        return;
+                    }
+                    Shutdown();
+                }, close: "לא עכשיו", now: true);
         }
 
         void Fetch(Release release)

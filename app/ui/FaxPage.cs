@@ -351,6 +351,7 @@ namespace KolFax.App
                     string name = Path.GetFileName(_last);
                     Tell("התקבל מסמך: " + name, "Primary");
                     _app._tray.SetTip(_app._tray.Tip, "התקבל מסמך: " + name);
+                    if (_last.EndsWith(Patch.Extension, StringComparison.OrdinalIgnoreCase)) _app.OfferPatch(_last);
                     if (Json.Str(m, "risky") == "True")          // קובץ שיכול להריץ פקודות במחשב
                         _app.Alert("זהירות, קובץ הרצה", "הקובץ שהתקבל הוא תוכנה או קובץ פקודות.\nפתח אותו רק אם ביקשת אותו ואתה סומך על השולח.");
                 }

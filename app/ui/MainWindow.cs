@@ -509,7 +509,7 @@ namespace KolFax.App
                 new TrayItem { Id = 4, Text = "הגדרות" },
                 new TrayItem { Id = 5, Text = "הקלטות שיחות" }
             };
-            if (!Install.Portable()) list.Add(new TrayItem { Id = 2, Text = "הפעל עם Windows", Checked = Install.Autostart() });
+            list.Add(new TrayItem { Id = 2, Text = "הפעל עם Windows", Checked = Install.Autostart() });
             list.Add(new TrayItem { Id = 0, Text = null });
             list.Add(new TrayItem { Id = 3, Text = "יציאה" });
             return list;

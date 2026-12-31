@@ -1,5 +1,5 @@
 @echo off
-rem Builds build\dist\Setup.exe and build\dist\Portable.exe. Needs only Windows.
+rem Builds build\dist\KolFax.exe. Needs only Windows.
 cd /d "%~dp0"
 powershell -NoProfile -ExecutionPolicy Bypass -File app\build.ps1 || goto bad
 echo.

@@ -1,4 +1,4 @@
-// נקודת הכניסה: התקנה, הסרה, מופע יחיד, והפעלת החלון.
+// נקודת הכניסה: הסרה, מופע יחיד, והפעלת החלון.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -44,8 +44,7 @@ namespace KolFax.App
                 return 0;
             }
             UpdateFailed = Has(args, "--update-failed");
-            bool setup = !uninstall && Install.Needed();
-            if (!uninstall && !setup && !Tray.FirstInstance())
+            if (!uninstall && !Tray.FirstInstance())
             {
                 if (!tray) Tray.TellRunning(Tray.WmShow, 10);
                 return 0;
@@ -69,9 +68,9 @@ namespace KolFax.App
             Theme.Apply(settings.ThemeName == "light");
             LoadIcons();
 
-            if (uninstall || setup)
+            if (uninstall)
             {
-                var wizard = uninstall ? Uninstaller() : Installer(Has(args, "--install"));
+                var wizard = Uninstaller();
                 wizard.Closed += (s, e) => app.Shutdown();
                 app.Run(wizard);
                 return 0;
@@ -79,6 +78,7 @@ namespace KolFax.App
 
             Log.Info("start {0} build {1} pc up {2} minutes", AppInfo.Version, Updater.Current, Diag.UptimeMinutes());
             Updater.Clean();
+            Install.FollowAutostart();
             var main = new MainWindow(settings, tray);
             app.SessionEnding += (s, e) => main.Shutdown();
             app.Run();
@@ -101,7 +101,7 @@ namespace KolFax.App
             catch (Exception e) { Log.Warn("icon: {0}", e.Message); }
         }
 
-        // ══════════════════ התקנה והסרה ══════════════════
+        // ══════════════════ הסרה ══════════════════
         sealed class Wizard : Window
         {
             public readonly TextBlock Info = El.Text("", 14, "OnSurface", false, true);
@@ -182,47 +182,6 @@ namespace KolFax.App
                 e.Cancel = _working;        // לא סוגרים באמצע העתקה
                 base.OnClosing(e);
             }
-        }
-
-        static Wizard Installer(bool auto)
-        {
-            bool update = File.Exists(Install.InstalledExe());
-            var w = new Wizard((update ? "עדכון " : "התקנת ") + AppInfo.Name);
-            w.Info.Text = update ? "התוכנה תעודכן לגרסה החדשה. אנשי הקשר וההגדרות נשארים." : "עונים ומחייגים מהמחשב, עם הקול ברמקול ובמיקרופון שלו.";
-            if (Setup.OldWindows()) w.Info.Text += "\n\n" + Setup.OldWindowsText;
-            // בעדכון מתחילים ממה שהמשתמש כבר בחר
-            var desktop = w.Tick("קיצור דרך בשולחן העבודה", !update || File.Exists(Install.DesktopLink()));
-            var start = w.Tick("הפעלה אוטומטית עם Windows", !update || Install.Autostart());
-            Action go = null;
-            go = () =>
-            {
-                bool a = desktop.IsChecked == true, b = start.IsChecked == true;
-                w.Info.Text = "מתקין…";
-                w.Work(() => Install.Run(a, b), error =>
-                {
-                    if (error.Length > 0)
-                    {
-                        Log.Error("install: {0}", error);
-                        w.Info.Text = "ההתקנה לא הצליחה. " + error;
-                        w.Button_("נסה שוב", go, true);
-                        w.Button_("סגור", w.Close);
-                        return;
-                    }
-                    Log.Info("installed to {0}", Install.InstalledExe());
-                    w.Info.Text = "ההתקנה הסתיימה. התוכנה תשב ליד השעון ותקפיץ חלונית כשמתקשרים.";
-                    w.Button_("הפעל עכשיו", () =>
-                    {
-                        System.Diagnostics.Process.Start(Install.InstalledExe());
-                        w.Close();
-                    }, true);
-                    w.Button_("סגור", w.Close);
-                });
-            };
-            // הכפתורים נבנים מחדש אחרי העבודה
-            w.Button_(update ? "עדכן" : "התקן", () => go(), true);
-            w.Button_("ביטול", w.Close);
-            if (auto) w.ContentRendered += (s, e) => go();
-            return w;
         }
 
         static Wizard Uninstaller()
