@@ -11,8 +11,8 @@ using System.Windows.Media.Imaging;
 [assembly: System.Reflection.AssemblyTitle("קול-פקס")]
 [assembly: System.Reflection.AssemblyProduct("קול-פקס")]
 [assembly: System.Reflection.AssemblyDescription("קול-פקס")]
-[assembly: System.Reflection.AssemblyVersion("1.23.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.23.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.0.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.0.1.0")]
 
 namespace KolFax.App
 {

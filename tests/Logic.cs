@@ -32,9 +32,9 @@ public static class LogicTests
     static void Updates(string dir)
     {
         string sha = new string('a', 64);
-        string json = "{\"tag_name\":\"build-30\",\"assets\":[{\"name\":\"KolFax.exe\",\"size\":5,\"digest\":\"sha256:" + sha + "\",\"browser_download_url\":\"https://github.com/" + Updater.Repo + "/releases/download/build-30/KolFax.exe\"}]}";
+        string json = "{\"tag_name\":\"v30.0.0\",\"assets\":[{\"name\":\"KolFax.exe\",\"size\":5,\"digest\":\"sha256:" + sha + "\",\"browser_download_url\":\"https://github.com/" + Updater.Repo + "/releases/download/v30.0.0/KolFax.exe\"}]}";
         var r = Updater.Parse(json);
-        Check(r.Build == 30 && r.Sha256 == sha && r.Size == 5, "release is read");
+        Check(r.Version == new Version(30, 0, 0, 0) && r.Sha256 == sha && r.Size == 5, "release is read");
         foreach (var bad in new[] { json.Replace("https://github.com/", "https://example.com/"), json.Replace("sha256:", "md5:"), "{}" })
         {
             bool refused = false;

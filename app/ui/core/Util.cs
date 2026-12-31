@@ -14,7 +14,7 @@ namespace KolFax.App
     public static class AppInfo
     {
         public const string Name = "קול-פקס";
-        public const string Version = "1.23.0.0";     // חייב להתאים ל-AppxManifest.xml
+        public const string Version = "0.0.1.0";     // חייב להתאים ל-AppxManifest.xml
         public static string ShortVersion { get { return Version.EndsWith(".0") ? Version.Substring(0, Version.Length - 2) : Version; } }
     }
 

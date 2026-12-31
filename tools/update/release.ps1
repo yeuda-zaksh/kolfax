@@ -14,6 +14,7 @@ $releases = gh release list --exclude-drafts --exclude-pre-releases --limit 20 -
 if ($LASTEXITCODE -ne 0) { throw "cannot list the releases" }
 foreach ($r in $releases) {
     if ($previous.Count -ge $Versions) { break }
+    if ($r.tagName -notmatch "^v\d") { continue }      # the old build-N releases are not a base
     $assets = (gh release view $r.tagName --json assets | ConvertFrom-Json).assets
     if ($assets.name -notcontains "KolFax.exe") { continue }
     $file = "$work\previous\$($r.tagName).exe"

@@ -14,7 +14,7 @@ namespace KolFax.App
 {
     public sealed class Release
     {
-        public int Build;
+        public Version Version;
         public string Url, Sha256;
         public long Size;
     }
@@ -38,6 +38,9 @@ namespace KolFax.App
             }
         }
 
+        /// <summary>הגרסה של הקובץ הזה, להשוואה מול התגית שפורסמה (vX.Y.Z).</summary>
+        public static Version Mine { get { return new Version(AppInfo.Version); } }
+
         static HttpWebRequest Request(string url)
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;       // TLS 1.2
@@ -59,8 +62,8 @@ namespace KolFax.App
         {
             var data = Json.ParseObject(json);
             string tag = data == null ? "" : Json.Str(data, "tag_name"), name = "KolFax.exe";
-            int build;
-            if (!tag.StartsWith("build-", StringComparison.Ordinal) || !int.TryParse(tag.Substring(6), out build))
+            Version version;
+            if (!tag.StartsWith("v", StringComparison.Ordinal) || !Version.TryParse(tag.Substring(1) + ".0", out version))
                 throw new InvalidDataException("unknown release");
             foreach (var o in Json.List(data, "assets"))
             {
@@ -70,7 +73,7 @@ namespace KolFax.App
                 long size = Json.Int(a, "size");
                 if (!url.StartsWith(Files, StringComparison.Ordinal) || !digest.StartsWith("sha256:", StringComparison.Ordinal)
                     || digest.Length != 71 || size <= 0 || size > Limit) break;
-                return new Release { Build = build, Url = url, Sha256 = digest.Substring(7).ToLowerInvariant(), Size = size };
+                return new Release { Version = version, Url = url, Sha256 = digest.Substring(7).ToLowerInvariant(), Size = size };
             }
             throw new InvalidDataException("the release has no usable " + name);
         }

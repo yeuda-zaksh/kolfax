@@ -63,16 +63,19 @@ jobs:
     permissions: { contents: write }
     env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: out }
       - run: |
+          # the version is the one in the code; raise it there before publishing again
+          version=$(grep -oP 'Version = "\K\d+\.\d+\.\d+' app/ui/core/Util.cs)
           cd out && mv KolFax/KolFax.exe KolFax.exe
           # one program; the old names are for copies that still look for them when updating
           cp KolFax.exe KolFax-Setup.exe && cp KolFax.exe KolFax-Portable.exe
           if [ -d shots ]; then (cd shots && zip -q ../shots.zip *.png); fi
           files=$(ls shots.zip update/update.kfu update/update.wav 2>/dev/null || true)
           sha256sum *.exe | tee SHA256.txt
-          gh release create "build-${{ github.run_number }}" KolFax.exe KolFax-Setup.exe KolFax-Portable.exe $files SHA256.txt --target "${{ github.sha }}" --title "Kol-Fax build ${{ github.run_number }}" --notes "Tests: ${{ needs.test.result }}"
+          gh release create "v$version" --latest KolFax.exe KolFax-Setup.exe KolFax-Portable.exe $files SHA256.txt --target "${{ github.sha }}" --title "Kol-Fax $version" --notes "Tests: ${{ needs.test.result }}"
       # מעלה את ההקלטה לשלוחה בקו. רק כשהוגדר הסוד YEMOT_TOKEN. המשתנה YEMOT_PATH משנה את היעד
       - name: upload the recording to the phone line
         env: { YEMOT_TOKEN: "${{ secrets.YEMOT_TOKEN }}", YEMOT_PATH: "${{ vars.YEMOT_PATH || 'ivr2:3/000.wav' }}" }

@@ -12,7 +12,7 @@ namespace KolFax.App
     public partial class MainWindow
     {
         bool _checking;
-        int _offered;           // הגרסה שכבר שאלנו עליה בהפעלה הזאת
+        Version _offered;           // הגרסה שכבר שאלנו עליה בהפעלה הזאת
 
         /// <summary>קצת אחרי ההפעלה, ואחר כך פעם ביום.</summary>
         void StartUpdates()
@@ -51,11 +51,11 @@ namespace KolFax.App
                         Log.Warn("update check: {0}", error);
                         if (asked) Alert("בדיקת עדכון", "לא הצלחתי לבדוק אם יש עדכון. ודא שיש חיבור לאינטרנט ושהסינון לא חוסם את github.com.");
                     }
-                    else if (found.Build <= Updater.Current)
+                    else if (found.Version <= Updater.Mine)
                     {
                         if (asked) Alert("בדיקת עדכון", "הגרסה שלך היא העדכנית ביותר.");
                     }
-                    else if (asked || _offered != found.Build) Offer(found, asked);
+                    else if (asked || _offered != found.Version) Offer(found, asked);
                 }));
             });
         }
@@ -67,7 +67,7 @@ namespace KolFax.App
                 After(60000, () => Offer(release, now));
                 return;
             }
-            _offered = release.Build;
+            _offered = release.Version;
             Box("עדכון", "יש גרסה חדשה", "להוריד ולהתקין עכשיו? התוכנה תיסגר ותיפתח מחדש.\nאנשי הקשר וההגדרות נשארים.",
                 action: "עדכן", onAction: () => Fetch(release), close: "לא עכשיו", now: now);
         }

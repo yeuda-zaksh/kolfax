@@ -162,7 +162,7 @@ namespace KolFax.App
             button("מחק את כל הנתונים", Glyph.Delete, EraseAll);
 
             section("אודות");
-            note("הגרסה שלך: " + AppInfo.ShortVersion + (Updater.Current > 0 ? " (בנייה " + Updater.Current + ")" : " (בנייה מקומית)"));
+            note("הגרסה שלך: " + AppInfo.ShortVersion + (Updater.Current > 0 ? "" : " (בנייה מקומית)"));
             add(El.Switch("לבדוק לבד אם יש עדכון", _settings.AutoUpdate, on => { _settings.AutoUpdate = on; _settings.Save(); }));
             button("בדוק אם יש עדכון", Glyph.Refresh, () => CheckUpdates(true));
             button("מה חדש בגרסה הזאת", Glyph.Info, () => ShowNews(true));
