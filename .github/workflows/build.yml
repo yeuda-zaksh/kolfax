@@ -74,12 +74,30 @@ jobs:
           files=$(ls shots.zip update/update.kfu update/update.wav 2>/dev/null || true)
           sha256sum *.exe | tee SHA256.txt
           gh release create "v$version" --latest FaksKol.exe $files SHA256.txt --target "${{ github.sha }}" ../LICENSE ../LICENSE-APACHE ../NOTICE --title "Faks-Kol $version" --notes "Tests: ${{ needs.test.result }}"
-      # מעלה את ההקלטה לשלוחה בקו. רק כשהוגדר הסוד YEMOT_TOKEN. המשתנה YEMOT_PATH משנה את היעד
+      # הקו בימות (0772265474). רק כשהוגדר הסוד YEMOT_TOKEN
+      # שלוחה 1, "מה חדש": מוקראת מתוך app/whatsnew.txt. המשתנה YEMOT_NEWS_PATH משנה את היעד
+      - name: tell the phone line what is new
+        env: { YEMOT_TOKEN: "${{ secrets.YEMOT_TOKEN }}", YEMOT_NEWS_PATH: "${{ vars.YEMOT_NEWS_PATH || 'ivr2:1/000.tts' }}" }
+        run: |
+          if [ -z "$YEMOT_TOKEN" ]; then echo "::notice::YEMOT_TOKEN is not set, the line was not updated"; exit 0; fi
+          version=$(grep -oP 'Version = "\K\d+\.\d+\.\d+' app/ui/core/Util.cs)
+          {
+            echo "מה חדש בגרסה $version של פקס-קול."
+            sed -e '1s/^\xEF\xBB\xBF//' -e 's/\r$//' -e 's/^- *//' -e 's/ *← */, ואז /g' -e 's/"//g' app/whatsnew.txt
+            echo "עד כאן העדכונים."
+          } > news.txt
+          answer=$(curl -sS --fail --retry 3 --form-string "token=$YEMOT_TOKEN" --form-string "what=$YEMOT_NEWS_PATH" -F "contents=<news.txt" \
+            https://www.call2all.co.il/ym/api/UploadTextFile)
+          echo "$answer" | jq -e '.responseStatus == "OK"' >/dev/null || { echo "::error::the line did not take the news: $(echo "$answer" | jq -r '.message // .responseStatus')"; exit 1; }
+      # שלוחה 3, "עדכוני גרסה": ההקלטה של העדכון. המשתנה YEMOT_PATH משנה את היעד
       - name: upload the recording to the phone line
         env: { YEMOT_TOKEN: "${{ secrets.YEMOT_TOKEN }}", YEMOT_PATH: "${{ vars.YEMOT_PATH || 'ivr2:3/000.wav' }}" }
         run: |
-          if [ -z "$YEMOT_TOKEN" ]; then echo "::notice::YEMOT_TOKEN is not set, nothing was uploaded"; exit 0; fi
+          if [ -z "$YEMOT_TOKEN" ]; then exit 0; fi
           if [ ! -f out/update/update.wav ]; then echo "::notice::no recording in this release"; exit 0; fi
           answer=$(curl -sS --fail --retry 3 --form-string "token=$YEMOT_TOKEN" --form-string "path=$YEMOT_PATH" --form-string "convertAudio=1" \
             -F "file=@out/update/update.wav" https://www.call2all.co.il/ym/api/UploadFile)
           echo "$answer" | jq -e '.responseStatus == "OK"' >/dev/null || { echo "::error::the line did not take the file: $(echo "$answer" | jq -r '.message // .responseStatus')"; exit 1; }
+          # מסיר את הודעת "אין עדכון" שבאותה שלוחה. אם כבר הוסרה, אין בזה שגיאה
+          curl -sS --retry 3 --form-string "token=$YEMOT_TOKEN" --form-string "what=${YEMOT_PATH%.wav}.tts" --form-string "action=delete" \
+            https://www.call2all.co.il/ym/api/FileAction | jq -r '"old message: " + .responseStatus'
