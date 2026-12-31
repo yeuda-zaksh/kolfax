@@ -239,6 +239,13 @@ static class Shots
         steps.Enqueue(() => Window_(_main, "05-fax"));
         steps.Enqueue(() => Call("OpenOptions"));
         steps.Enqueue(() => Window_(_main, "06-options"));
+        steps.Enqueue(() => ((System.Windows.Controls.ScrollViewer)Field("_optionsContent")).ScrollToVerticalOffset(1050));
+        steps.Enqueue(() => Window_(_main, "06c-options-calls"));
+        steps.Enqueue(() => ((System.Windows.Controls.ScrollViewer)Field("_optionsContent")).ScrollToBottom());
+        steps.Enqueue(() => Window_(_main, "06d-options-end"));
+        steps.Enqueue(() => Call("OpenCallSound"));
+        steps.Enqueue(() => { });
+        steps.Enqueue(() => { var w = (Window)Field("_soundWindow"); Window_(w, "06e-sound"); w.Close(); });
         steps.Enqueue(() => Call("OpenReport"));
         for (int i = 0; i < 40; i++) steps.Enqueue(() => { });
         steps.Enqueue(() => { var r = (Window)Field("_report"); Window_(r, "06b-report"); File.WriteAllText(Path.Combine(_out, "report.txt"), ((System.Windows.Controls.TextBox)((System.Windows.Controls.Panel)((Sheet)r).Body).Children[4]).Text); r.Close(); });

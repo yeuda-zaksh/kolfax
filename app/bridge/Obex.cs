@@ -162,21 +162,47 @@ class Obex : IDisposable
         byte[] app = { 0x04, 2, 0xFF, 0xFF, 0x07, 1, 0 };
         var m = new MemoryStream();
         Get("telecom/pb.vcf", "x-bt/phonebook", app, m);
-        try { m.WriteByte((byte)'\n'); Get("SIM1/telecom/pb.vcf", "x-bt/phonebook", app, m); }
-        catch (ObexException) { }               // אין אנשי קשר ב-SIM, או שהטלפון לא תומך
+        foreach (var sim in new[] { "SIM1", "SIM2" })
+        {
+            try { m.WriteByte((byte)'\n'); Get(sim + "/telecom/pb.vcf", "x-bt/phonebook", app, m); }
+            catch (ObexException) { }           // אין אנשי קשר ב-SIM, או שהטלפון לא תומך
+        }
         return m.ToArray();
     }
 
     public byte[] ReadCalls()
     {
         var m = new MemoryStream();
-        // הרשימה כולה: יש טלפונים ששולחים קודם את הישנות או סוג אחרי סוג, ואז ב-100 הראשונות חסרות החדשות
-        try { Get("telecom/cch.vcf", "x-bt/phonebook", new byte[] { 0x04, 2, 0xFF, 0xFF, 0x07, 1, 0 }, m); }
+        ObexException refused = null;
+        try { ReadList("telecom/cch.vcf", m); }
+        catch (ObexException e) { refused = e; }
+        if (refused == null && Encoding.ASCII.GetString(m.ToArray()).IndexOf("BEGIN:VCARD", StringComparison.OrdinalIgnoreCase) >= 0)
+            return m.ToArray();
+        // יש טלפון בלי רשימה משותפת: קוראים בנפרד נכנסות, יוצאות ושלא נענו
+        var all = new MemoryStream();
+        int read = 0;
+        foreach (var kind in new[] { "ich", "och", "mch" })
+        {
+            var part = new MemoryStream();
+            try { ReadList("telecom/" + kind + ".vcf", part); }
+            catch (ObexException e) { if (refused == null) refused = e; continue; }
+            read++;
+            all.Write(part.ToArray(), 0, (int)part.Length);
+            all.WriteByte((byte)'\n');
+        }
+        if (read > 0) return all.ToArray();
+        if (refused != null) throw refused;
+        return m.ToArray();
+    }
+
+    // הרשימה כולה: יש טלפונים ששולחים קודם את הישנות או סוג אחרי סוג, ואז ב-100 הראשונות חסרות החדשות
+    void ReadList(string name, MemoryStream m)
+    {
+        try { Get(name, "x-bt/phonebook", new byte[] { 0x04, 2, 0xFF, 0xFF, 0x07, 1, 0 }, m); }
         catch (ObexException)
         {
             m.SetLength(0);
-            Get("telecom/cch.vcf", "x-bt/phonebook", new byte[] { 0x04, 2, 0, 100, 0x07, 1, 0 }, m);
+            Get(name, "x-bt/phonebook", new byte[] { 0x04, 2, 0, 100, 0x07, 1, 0 }, m);
         }
-        return m.ToArray();
     }
 }

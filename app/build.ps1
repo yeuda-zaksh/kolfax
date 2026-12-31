@@ -14,7 +14,7 @@ $bridge = "$app\bridge"
 $sha = [Security.Cryptography.SHA256]::Create()
 $parts = [ordered]@{
     "HfpBridge.exe" = @("HfpBridge.cs", "SoundMeter.cs", "Obex.cs", "Info.cs", "HfpBridge.exe.manifest", "build.ps1", "small.ico" | ForEach-Object { "$bridge\$_" })
-    "Voice.exe"     = @("Voice.cs", "Recorder.cs", "Hold.cs", "MicGuard.cs", "InfoVoice.cs", "build.ps1", "small.ico" | ForEach-Object { "$bridge\$_" })
+    "Voice.exe"     = @("Voice.cs", "Recorder.cs", "Hold.cs", "MicGuard.cs", "Media.cs", "InfoVoice.cs", "build.ps1", "small.ico" | ForEach-Object { "$bridge\$_" })
     "Fax.exe"       = @("Modem.cs", "Squeeze.cs", "Link.cs", "Sound.cs", "Fax.cs", "word.bin", "build.ps1" | ForEach-Object { "$app\fax\$_" }) + "$bridge\small.ico"
 }
 $hashes = @($parts.Keys | ForEach-Object {
@@ -50,7 +50,7 @@ $dist = "$root\build\dist"
 New-Item -ItemType Directory -Force $dist | Out-Null
 
 $refs = @("$fw\WPF\PresentationFramework.dll", "$fw\WPF\PresentationCore.dll", "$fw\WPF\WindowsBase.dll", "$fw\System.Xaml.dll",
-          "$fw\System.Web.Extensions.dll", "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll") | ForEach-Object { "/r:$_" }
+          "$fw\System.Web.Extensions.dll", "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll", "$fw\System.Windows.Forms.dll") | ForEach-Object { "/r:$_" }
 # not compressed: a small change in one of these then stays small in an update file (tools\update)
 $resources = @("$bridge\HfpBridge.exe", "$bridge\Voice.exe", "$bridge\Fax.exe", "$bridge\AppxManifest.xml", "$bridge\logo.png", "$bridge\app.ico",
                "$app\whatsnew.txt", "$app\ui\Theme.xaml") | ForEach-Object { "/resource:$_,$(Split-Path -Leaf $_)" }

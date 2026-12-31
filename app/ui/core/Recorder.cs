@@ -9,7 +9,29 @@ namespace KolFax.App
     /// <summary>onEvent מקבל, מכל thread: ("started", נתיב) / ("saved", נתיב, נשמע הצד השני?) / ("failed", סיבה).</summary>
     public class Recorder
     {
-        public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Music", "הקלטות שיחות");
+        public static readonly string DefaultFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Music", "הקלטות שיחות");
+        public static string Folder = DefaultFolder;
+
+        /// <summary>ההקלטה של שיחה ביומן: לפי הזמן שבשם הקובץ. ריק כשאין.</summary>
+        public static string Of(string time, int secs)
+        {
+            DateTime start, at;
+            if (!DateTime.TryParseExact(time ?? "", "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out start)) return "";
+            try
+            {
+                if (!Directory.Exists(Folder)) return "";
+                foreach (var file in Directory.GetFiles(Folder, "*.wav"))
+                {
+                    var m = Regex.Match(Path.GetFileNameWithoutExtension(file), @"\d{4}-\d\d-\d\d \d\d-\d\d-\d\d$");
+                    if (m.Success && DateTime.TryParseExact(m.Value, "yyyy-MM-dd HH-mm-ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out at)
+                        && at >= start.AddSeconds(-5) && at <= start.AddSeconds(secs + 90))
+                        return file;
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return "";
+        }
 
         readonly Action<string, string, bool> _onEvent;
         volatile LineProcess _proc;

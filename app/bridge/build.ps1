@@ -7,5 +7,5 @@ $refs = @("$fw\System.Runtime.dll","$fw\System.Runtime.WindowsRuntime.dll","$fw\
           "$md\Windows.Devices.winmd","$md\Windows.UI.winmd","$md\Windows.System.winmd","$md\Windows.Storage.winmd","$md\Windows.Security.winmd","$md\Windows.Media.winmd") | ForEach-Object { "/r:$_" }
 & "$fw\csc.exe" /nologo /utf8output /target:winexe /platform:x64 /optimize+ "/win32manifest:$here\HfpBridge.exe.manifest" "/win32icon:$here\small.ico" "/out:$here\HfpBridge.exe" $refs "$here\HfpBridge.cs" "$here\SoundMeter.cs" "$here\Obex.cs" "$here\Info.cs"
 if ($LASTEXITCODE -ne 0) { throw "build failed" }
-& "$fw\csc.exe" /nologo /utf8output /target:winexe /platform:x64 /optimize+ "/win32icon:$here\small.ico" "/out:$here\Voice.exe" $refs "$here\Voice.cs" "$here\Recorder.cs" "$here\Hold.cs" "$here\MicGuard.cs" "$here\InfoVoice.cs"
+& "$fw\csc.exe" /nologo /utf8output /target:winexe /platform:x64 /optimize+ "/win32icon:$here\small.ico" "/out:$here\Voice.exe" $refs "$here\Voice.cs" "$here\Recorder.cs" "$here\Hold.cs" "$here\MicGuard.cs" "$here\Media.cs" "$here\InfoVoice.cs"
 if ($LASTEXITCODE -ne 0) { throw "build failed" }

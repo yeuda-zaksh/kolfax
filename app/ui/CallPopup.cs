@@ -36,6 +36,9 @@ namespace KolFax.App
         double _chose = -10, _picked = -10;
         IntPtr _before, _layout;
         int[] _armed;
+        double _dx, _dy;            // כמה גררו את החלונית מהפינה
+        Point? _grab;
+        bool _dragging;
 
         public bool Shown { get; private set; }
         public int[] Key;               // מקש המענה: (תוספות, מקש). פעיל בכל המחשב, אבל רק בזמן צלצול
@@ -64,6 +67,9 @@ namespace KolFax.App
             var host = new Grid { Margin = new Thickness(12), FlowDirection = FlowDirection.LeftToRight };     // תנועה וצל לא מתהפכים
             host.Children.Add(_root);
             _window.Content = host;
+            _root.MouseLeftButtonDown += (s, e) => _grab = _root.PointToScreen(e.GetPosition(_root));
+            _root.MouseLeftButtonUp += (s, e) => Release();
+            _root.MouseMove += Drag;
             var helper = new WindowInteropHelper(_window);
             _hwnd = helper.EnsureHandle();
             SetWindowLong(_hwnd, -20, GetWindowLong(_hwnd, -20) | 0x08000000 | 0x80);        // לא מקבל פוקוס, ולא בשורת המשימות
@@ -139,8 +145,33 @@ namespace KolFax.App
         {
             var area = SystemParameters.WorkArea;
             _window.Height = Math.Min(760, area.Height);
-            _window.Left = area.Left;
-            _window.Top = area.Bottom - _window.Height;
+            _window.Left = area.Left + _dx;
+            _window.Top = area.Bottom - _window.Height + _dy;
+        }
+
+        void Release()
+        {
+            _grab = null;
+            if (!_dragging) return;
+            _dragging = false;
+            _root.ReleaseMouseCapture();
+        }
+
+        void Drag(object sender, MouseEventArgs e)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed) { Release(); return; }
+            if (_grab == null) return;
+            var now = _root.PointToScreen(e.GetPosition(_root));
+            var source = PresentationSource.FromVisual(_root);
+            if (source == null) return;
+            var moved = source.CompositionTarget.TransformFromDevice.Transform(new Point(now.X - _grab.Value.X, now.Y - _grab.Value.Y));
+            if (!_dragging && Math.Abs(moved.X) + Math.Abs(moved.Y) < 4) return;        // לחיצה רגילה אינה גרירה
+            if (!_dragging) { _dragging = true; _root.CaptureMouse(); }
+            var area = SystemParameters.WorkArea;
+            _dx = Math.Max(0, Math.Min(area.Width - _window.Width, _dx + moved.X));
+            _dy = Math.Max(-(area.Height - 260), Math.Min(0, _dy + moved.Y));
+            _grab = now;
+            Place();
         }
 
         Border Sheet_(UIElement child)

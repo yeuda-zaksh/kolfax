@@ -63,12 +63,33 @@ namespace KolFax.App
         static readonly Regex CallLine = new Regex(@"X-IRMC-CALL-DATETIME[;:=A-Z]*?(MISSED|RECEIVED|DIALED)[^:\n]*:?([\dTZ:-]*)");
         static readonly string[] Kinds = { "MISSED", "RECEIVED", "DIALED" };
 
-        /// <summary>צורה אחידה להשוואה: +972-50-123 = 050123</summary>
+        /// <summary>צורה אחידה להשוואה: +972-50-123 = 050123. מה שאחרי השהיה (שלוחה, קוד) לא משתתף.</summary>
         public static string Norm(string number)
         {
-            string n = Regex.Replace(number ?? "", @"[^\d*#]", "");
+            string n = Clean(number);
+            int pause = n.IndexOf(',');
+            if (pause >= 0) n = n.Substring(0, pause);
+            n = n.Replace("+", "");
             return Regex.Replace(n, @"^(00)?972(?=\d{8,9}$)", "0");
         }
+
+        /// <summary>רק מה שמחייגים: ספרות, + * #, ופסיק לכל השהיה (P, W, פסיק או נקודה-פסיק בין ספרות).</summary>
+        public static string Clean(string number)
+        {
+            string n = Regex.Replace(number ?? "", @"\p{L}*[\p{L}-[pPwW]]\p{L}*", "");
+            n = Regex.Replace(n, @"[^\d+*#pPwW,;]", "");
+            return Regex.Replace(n, @"[pPwW;]", ",").Trim(',');
+        }
+
+        // כולל מה שאחרי ההשהיה: שתי שלוחות באותו מרכזיה הן שני מספרים
+        static string Full(string number)
+        {
+            string n = Clean(number);
+            int pause = n.IndexOf(',');
+            return pause < 0 ? Norm(n) : Norm(n) + n.Substring(pause);
+        }
+
+        internal static string RowKey(string number) { return Full(number); }
 
         // יש טלפון שמערבב בשם שאריות של שדות אחרים: 'TEL CELL:0501234567', או 'URL CHARSET=UTF' ואחריו השם.
         internal static string FixName(string name, List<string> numbers)
@@ -222,7 +243,7 @@ namespace KolFax.App
                     p.Add(""); p.Add("");
                     card.N = string.Join(" ", new[] { p[1], p[2], p[0] }.Where(x => x.Length > 0));
                 }
-                else if (key == "TEL" && val.Length > 0) card.Numbers.Add(Regex.Replace(val, @"[^\d+*#]", ""));
+                else if (key == "TEL" && val.Length > 0) card.Numbers.Add(Clean(val));
                 else if (key == "X-IRMC-CALL-DATETIME")
                 {
                     card.Kind = Kinds.FirstOrDefault(k => parameters.Any(p => p.Contains(k))) ?? "";
@@ -250,7 +271,11 @@ namespace KolFax.App
         }
 
         // ── הצעות בזמן שמקלידים בשדה החיוג ──
-        public static bool IsName(string text) { return (text ?? "").Any(char.IsLetter); }
+        public static bool IsName(string text)
+        {
+            text = text ?? "";
+            return text.Any(char.IsLetter) && !Regex.IsMatch(text, @"^[\d+*#\s\-().]*\d\s*[pPwW][\d*#pPwW,;\s\-]*$");
+        }
 
         /// <summary>הקרובים ביותר קודם. לפי ספרות מחפשים משתי ספרות ומעלה.</summary>
         public static List<Suggestion> Matches(string text, List<Contact> contacts, List<CallEntry> calls)
@@ -261,7 +286,7 @@ namespace KolFax.App
             var seen = new HashSet<string>();
             Action<int, string, string> add = (rank, name, number) =>
             {
-                string key = Norm(number);
+                string key = Full(number);
                 if (key.Length > 0 && seen.Add(name + "\u0001" + key))
                     found.Add(new KeyValuePair<int, Suggestion>(rank, new Suggestion { Name = name, Number = number }));
             };
@@ -655,6 +680,8 @@ namespace KolFax.App
                 var added = ListOf(p, "added");
                 added.AddRange(ListOf(m, "added").Where(c => !added.Any(x => Same(x, c))).ToList());
                 foreach (var e in MapOf(m, "edits")) MapOf(p, "edits")[e.Key] = e.Value;
+                ListOf(p, "gone").AddRange(ListOf(m, "gone"));
+                if (S(m, "cleared").Length > 0) p["cleared"] = m["cleared"];
                 var have = Maps(ListOf(p, "calls")).ToList();
                 Func<Map, string> id = c => S(c, "kind") + "\u0001" + Contacts.Norm(S(c, "number")) + "\u0001" + S(c, "time");
                 var seen = new HashSet<string>(have.Select(id));
@@ -710,7 +737,7 @@ namespace KolFax.App
             return mac != null && MapOf(_data, "phones").TryGetValue(mac, out v) ? v as Map : null;
         }
 
-        static string Key(Map c) { return Contacts.Norm(S(c, "number")) + "|" + S(c, "name"); }
+        static string Key(Map c) { return Contacts.RowKey(S(c, "number")) + "|" + S(c, "name"); }
 
         /// <summary>מחליף את מה שהגיע מהטלפון. עריכות ומחיקות שנעשו במחשב נשמרות.</summary>
         public int ImportPhone(string mac, byte[] raw, string phoneName = "")
@@ -964,10 +991,53 @@ namespace KolFax.App
 
         public List<CallEntry> Calls(string mac)
         {
-            return CallData(mac).Select(c => new CallEntry
+            var p = Find(mac);
+            var gone = p == null ? new List<Map>() : Maps(ListOf(p, "gone")).ToList();
+            string cleared = p == null ? "" : S(p, "cleared");
+            return CallData(mac).Where(c => !Gone(c, gone, cleared)).Select(c => new CallEntry
             {
                 Number = S(c, "number"), Name = S(c, "name"), Kind = S(c, "kind"), Time = S(c, "time"), Secs = Json.Int(c, "secs")
             }).ToList();
+        }
+
+        // מה שנמחק כאן נשאר מחוק גם כשהטלפון שולח אותו שוב
+        static bool Gone(Map c, List<Map> gone, string cleared)
+        {
+            string time = S(c, "time");
+            if (cleared.Length > 0 && time.Length > 0 && !After(time, cleared)) return true;
+            return gone.Any(g => CallKey(g) == CallKey(c) && (time.Length == 0 ? S(g, "time").Length == 0 : Apart(time, S(g, "time")) <= 120));
+        }
+
+        public void HideCalls(string mac, IEnumerable<CallEntry> calls)
+        {
+            var list = ListOf(PhoneData(mac), "gone");
+            foreach (var c in calls)
+                list.Add(new Map { { "number", c.Number }, { "name", c.Name }, { "kind", c.Kind }, { "time", c.Time } });
+            if (list.Count > Keep) list.RemoveRange(0, list.Count - Keep);
+            Save();
+        }
+
+        public void ClearCalls(string mac)
+        {
+            var p = PhoneData(mac);
+            var all = Calls(mac).Where(c => c.Time.Length == 0).ToList();        // בלי זמן אי אפשר לסמן לפי תאריך
+            p["cleared"] = DateTime.Now.ToString(TimeFormat, CultureInfo.InvariantCulture);
+            HideCalls(mac, all);
+        }
+
+        /// <summary>כל אנשי הקשר של הטלפון לקובץ vcf, כרטיס אחד לכל שם.</summary>
+        public string Export(string mac)
+        {
+            var text = new StringBuilder();
+            foreach (var person in View(mac).GroupBy(c => c.Name))
+            {
+                string name = Regex.Replace(person.Key, @"[\r\n;]+", " ");
+                text.Append("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:").Append(name).Append("\r\nN:").Append(name).Append(";;;;\r\n");
+                foreach (var number in person.Select(c => c.Number).Distinct())
+                    text.Append("TEL;TYPE=CELL:").Append(number.Replace(',', 'p')).Append("\r\n");
+                text.Append("END:VCARD\r\n");
+            }
+            return text.ToString();
         }
 
         public string PhoneName(string mac) { return S(Find(mac), "name"); }

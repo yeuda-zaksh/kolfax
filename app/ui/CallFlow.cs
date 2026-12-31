@@ -28,7 +28,7 @@ namespace KolFax.App
         /// <summary>מתחיל להקליט לבד, למי שהוגדר כך. נקרא שוב כל שנייה: המספר מגיע לפעמים אחרי המענה, והקלטה קודמת עוד נסגרת.</summary>
         void AutoRecord(Call k)
         {
-            if (k.Recorded || k.Status != "Talking" || k.Parked != null || k.Music || k.Parking != null || _recorder.Active || k.Since == null) return;
+            if (k.Recorded || k.Status != "Talking" || _audioState.Text == "הקול בטלפון" || k.Parked != null || k.Music || k.Parking != null || _recorder.Active || k.Since == null) return;
             if (k.Number.Length == 0 && Clock.Now - k.Since.Value < 2) return;          // אולי המספר עוד יגיע. אם לא, זה מספר חסוי
             string want = _book.Wanted(k.Number, "record");
             if (string.IsNullOrEmpty(want)) want = _settings.RecordAll ? "all" : "no";
@@ -189,6 +189,7 @@ namespace KolFax.App
         {
             if (_call.Parked == "music") _hold.Resume();             // בשיחה השנייה מדברים כרגיל
             _call.Parked = null;
+            _play.Stop();
             _phone.ClearKeys();
             var held = _held;
             string norm = Contacts.Norm(number);
@@ -230,6 +231,7 @@ namespace KolFax.App
             _dialedAt = 0;
             StopRing();
             _hold.Stop();
+            _play.Stop();
             _recorder.Stop();
             _callState.Text = "ממתין לשיחה";
             _callState.Res(TextBlock.ForegroundProperty, "OnSurfaceVariant");
@@ -243,10 +245,14 @@ namespace KolFax.App
             _kept = "";
             if (_call == null) return;
             var k = _call;
+            MediaPause.Resume();
+            if (!k.Incoming && !k.Talked && !k.HungUp && Clock.Now - k.Born < 5)
+                AddDebug("⚠ השיחה נסגרה מיד. אם זה חוזר בטלפון עם שני כרטיסי SIM, קבע בו כרטיס ברירת מחדל לשיחות.");
             string text = _dialBox.Text;
             HideNotice();
             _keysOpen = false;
             _call = null;               // קודם מסיימים, ורק אחר כך רושמים
+            ArmHangKey();
             bool talked = k.Talked || !k.Incoming;
             if (adding) ShowAdding();   // השיחה נגמרה באמצע הקשת מספר: הוא נשאר, ואפשר לחייג אליו
             else if (Contacts.Norm(text) == Contacts.Norm(k.Number) || Contacts.Norm(text) == dialed || talked && !_settings.KeepKeys) _dialBox.Text = "";
@@ -282,8 +288,10 @@ namespace KolFax.App
             {
                 bool came = status == "Incoming" || Json.Str(c, "direction") == "Incoming" || _answered == Contacts.Norm(number);     // Windows לא תמיד אומר את הכיוון
                 _answered = null;
-                _call = new Call { Start = DateTime.Now.ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture), Incoming = came, Mac = _phone.Mac, Id = id };
+                if (_settings.PauseMedia) MediaPause.Pause();
+                _call = new Call { Born = Clock.Now, Start = DateTime.Now.ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture), Incoming = came, Mac = _phone.Mac, Id = id };
                 _callsSeen++;
+                ArmHangKey();
                 if (_tab != "options") ShowTab("dial");
             }
             var k = _call;
@@ -317,6 +325,13 @@ namespace KolFax.App
             ShowSecond();
             _callState.Res(TextBlock.ForegroundProperty, color);
             ShowState(k);
+            // הקול עבר לטלפון: ההקלטה האוטומטית לא תמשוך אותו בחזרה, ולכן עוצרים אותה
+            if (_onPc && audio == "RemoteDevice" && k.AutoRecording && status == "Talking")
+            {
+                _recorder.Stop();
+                k.AutoRecording = k.Recorded = false;
+                AddDebug("✔ הקול עבר לטלפון, וההקלטה נשמרה ונעצרה.");
+            }
             _onPc = audio == "LocalDevice";
             _bAudio.Set(_onPc ? Glyph.Phone : Glyph.Pc, _onPc ? "קול לטלפון" : "קול למחשב", "Round");
             _audioState.Text = audio == "LocalDevice" ? "הקול במחשב" : audio == "RemoteDevice" ? "הקול בטלפון" : "";
@@ -410,6 +425,7 @@ namespace KolFax.App
             _whoBox.Visible(busy);
             ShowOffline();
             _audio.Visible(busy);
+            ShowExtras();
             double tall = !busy ? 58 : 44;
             foreach (Button key in _pad.Children) key.Height = tall;
         }
@@ -567,7 +583,12 @@ namespace KolFax.App
             int seconds = k.Since != null ? (int)(Clock.Now - k.Since.Value) : 0;
             _book.AddCall(k.Mac, k.Number, kind, k.Start, seconds);
             RefreshCalls();
-            if (kind == "MISSED") TellMissed(k.Number, k.Mac);
+            if (kind == "MISSED")
+            {
+                TellMissed(k.Number, k.Mac);
+                _settings.MissedSeen = DateTime.Now.ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture);     // על זו כבר הודענו
+                _settings.Save();
+            }
         }
     }
 }

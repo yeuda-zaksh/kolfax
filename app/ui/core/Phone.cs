@@ -74,7 +74,7 @@ namespace KolFax.App
             return string.Join(":", Enumerable.Range(0, 6).Select(i => hex.Substring(i * 2, 2)));
         }
 
-        public static string CleanNumber(string n) { return Regex.Replace(n ?? "", @"[^\d+*#]", ""); }
+        public static string CleanNumber(string n) { return Contacts.Clean(n); }
 
         /// <summary>מספר הטלפון מתוך טקסט שהועתק, גם עם מקפים, רווחים או מילים מסביב. ריק כשאין.</summary>
         public static string FindNumber(string text)
@@ -84,10 +84,10 @@ namespace KolFax.App
             text = Regex.Replace(text, @"[\u200e\u200f\u202a-\u202e\u2066-\u2069]", "").Replace('\u00a0', ' ');
             text = Regex.Replace(text, @"(\+\d{1,3}[ -]*)\(0\)", "$1");
             var found = new List<string>();
-            foreach (Match run in Regex.Matches(text, @"[+*#]?\d[\d*# .()\-\u2010-\u2015\u05be]*"))
+            foreach (Match run in Regex.Matches(text, @"[+*#]?\d[\d*# .()\-\u2010-\u2015\u05be]*(?:[pPwW,;]+(?!0\d{8})[\d*#]+)*"))
             {
                 string num = CleanNumber(run.Value);
-                if (num.Length > 15)                    // כמה מספרים ברצף, עם רווח ביניהם
+                if (num.Split(',')[0].Length > 15)      // כמה מספרים ברצף, עם רווח ביניהם
                 {
                     num = "";
                     foreach (var part in run.Value.Split((char[])null, StringSplitOptions.RemoveEmptyEntries))
@@ -494,6 +494,7 @@ namespace KolFax.App
     public class Phone
     {
         const int DialWait = 20;                // שניות
+        const double PauseLength = 2;           // כמה נמשכת כל השהיה במספר
         const double Never = -1e9;
 
         sealed class Flip
@@ -516,6 +517,8 @@ namespace KolFax.App
         double _keyAt = Never, _dialing = Never;    // _dialing: חיוג שנשלח ו-Windows עוד לא ענה עליו
         readonly List<string> _keys = new List<string>();
         bool _keysOn;
+        string _after = "";                     // מה שאחרי ההשהיה במספר שחויג, עד שעונים
+        bool _afterArmed;
         volatile bool _silent;                  // הטלפון מחליף בין שיחות בלי להודיע ל-Windows
 
         // ── מי נמצא בכל שיחה ──
@@ -537,6 +540,9 @@ namespace KolFax.App
         public string CallStatus { get { return _callStatus; } }
         /// <summary>"windows", "at" או null.</summary>
         public string Mode { get { return _mode; } }
+        /// <summary>שיחה שחויגה מהטלפון עצמו לא עוברת למחשב.</summary>
+        public bool KeepOnPhone;
+        public void TellKeep() { if (_win.Running) Win(KeepOnPhone ? "keep on" : "keep off"); }
         public double KeyGap = .6;              // שניות לפחות בין הקשה להקשה
 
         public Phone(Action<string, object> emit, Func<string[]> bridgeCommand)
@@ -703,6 +709,7 @@ namespace KolFax.App
             if (_repair.Length > 0 && ReferenceEquals(_target, target))
             {
                 _win.Quiet = false;
+                if (KeepOnPhone) _win.Send("keep on");
                 bool sent = _win.Send("connect " + target.Id);
                 lock (_gate) if (_repair.Length > 0) _repair = "connecting";
                 double end = Clock.Now + 90;
@@ -831,6 +838,7 @@ namespace KolFax.App
                 string status = Json.Str(m, "status");
                 _callStatus = status == "Ended" ? "" : status;
                 Emit("call", Track(m));
+                SendAfter(status);
             }
             else if (ev == "waiting") Emit("waiting", Track(m));
             else if (ev == "attempt") Emit("attempt", "ניסיון " + Json.Str(m, "n") + " מתוך " + Json.Str(m, "of"));
@@ -880,6 +888,18 @@ namespace KolFax.App
             }
         }
 
+        void SendAfter(string status)
+        {
+            if (_after.Length == 0) return;
+            if (status == "Dialing") _afterArmed = true;
+            else if (status == "Ended") _after = "";
+            else if (status == "Talking" && _afterArmed)
+            {
+                foreach (char c in _after) Dtmf(c.ToString());
+                _after = "";
+            }
+        }
+
         void Win(string line)
         {
             if (!_win.Send(line)) Emit("error", PhoneText.Reasons["NoBridge"]);
@@ -916,6 +936,7 @@ namespace KolFax.App
             _at.Close();                // שני חיבורי דיבורית במקביל מפריעים זה לזה
             _win.Quiet = quiet;
             _pending = "connect";
+            if (KeepOnPhone) _win.Send("keep on");
             if (!_win.Send((quiet ? "connect1 " : "connect ") + target.Id))
             {
                 _pending = "";
@@ -992,7 +1013,13 @@ namespace KolFax.App
         /// <summary>more: שיחה נוספת. הנוכחית עוברת להמתנה.</summary>
         public void Dial(string number, bool more = false)
         {
-            string n = PhoneText.CleanNumber(number);
+            string n = PhoneText.CleanNumber(number), after = "";
+            int pause = n.IndexOf(',');
+            if (pause >= 0)
+            {
+                after = n.Substring(pause);
+                n = n.Substring(0, pause);
+            }
             if (n.Length == 0)
             {
                 Emit("error", "מספר לא תקין.");
@@ -1000,6 +1027,8 @@ namespace KolFax.App
             }
             lock (_gate)
             {
+                _after = after;
+                _afterArmed = !more;            // בשיחה נוספת מחכים קודם לראות "מחייג", ולא את השיחה הקודמת
                 _dialing = _connected ? Clock.Now : Never;
                 _at.Number = n;
                 _dialedNumber = n;
@@ -1116,6 +1145,11 @@ namespace KolFax.App
                             key = _keys[0];
                             _keys.RemoveAt(0);
                             _keyAt = Clock.Now;
+                            if (key == ",")             // השהיה: לא נשלח כלום, והבאה מחכה שתי שניות
+                            {
+                                _keyAt = Clock.Now + PauseLength - KeyGap;
+                                key = "";
+                            }
                         }
                     }
                     if (key.Length > 0) Do("dtmf " + key, "AT+VTS=" + key);
@@ -1131,7 +1165,7 @@ namespace KolFax.App
 
         public int KeysWaiting { get { lock (_keys) return _keys.Count; } }
 
-        public void ClearKeys() { lock (_keys) _keys.Clear(); }
+        public void ClearKeys() { _after = ""; lock (_keys) _keys.Clear(); }
 
         public void Mute(bool on) { Do(on ? "mute" : "unmute", null); }
 
