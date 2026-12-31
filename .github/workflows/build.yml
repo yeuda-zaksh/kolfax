@@ -50,7 +50,8 @@ jobs:
           }
   publish:
     needs: [build, test, modem]
-    if: ${{ github.ref == 'refs/heads/main' }}      # בלי always(): רק כשהבנייה וכל הבדיקות הצליחו
+    # גרסה מתפרסמת רק בהפעלה ידנית (Actions > build > Run workflow) מהענף main. מיזוג לבדו רק בונה ובודק.
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}      # בלי always(): רק כשהבנייה וכל הבדיקות הצליחו
     runs-on: ubuntu-latest
     permissions: { contents: write }
     env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
